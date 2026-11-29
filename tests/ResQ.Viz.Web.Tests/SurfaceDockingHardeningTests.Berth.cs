@@ -44,9 +44,10 @@ public sealed partial class SurfaceDockingHardeningTests
 {
     /// <summary>A set of a quarter of a knot: small enough that the approach itself still moors.</summary>
     /// <remarks>
-    /// Deliberately below every berthing failure threshold measured for this hull — abeam fails
-    /// above 0.11 m/s, following above 0.13, head-on above 0.29 — so this case is about a claim
-    /// outliving the fact, and cannot pass or fail for anything to do with the approach.
+    /// Chosen below every berthing failure threshold measured for this hull before the approach
+    /// compensated for the set — abeam failed above 0.11 m/s, following above 0.13, head-on above
+    /// 0.29 — and now far inside an envelope that moors 0.30 m/s on the beam, so this case is about
+    /// a claim outliving the fact, and cannot pass or fail for anything to do with the approach.
     /// </remarks>
     private const double GentleSetMps = 0.10;
 
