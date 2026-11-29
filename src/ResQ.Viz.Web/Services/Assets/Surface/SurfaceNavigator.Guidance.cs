@@ -171,8 +171,18 @@ public sealed partial class SurfaceNavigator
     {
         bool clear = input.IsTargetNavigable && input.AheadClass != WaterNavigability.Blocked;
 
+        // The passive drift, current and leeway together, because that is the whole of what the
+        // water and the air add to the propulsive velocity. Passing nothing here is what left the
+        // approach stalling in a head set and being carried through its berth by a fair one.
         var outcome = Docking.Advance(
-            _profile, plan, DockingProgress, in state, input.DeltaSeconds, clear, input.HasPositionFix);
+            _profile,
+            plan,
+            DockingProgress,
+            in state,
+            input.DeltaSeconds,
+            clear,
+            input.HasPositionFix,
+            input.PassiveDriftEus);
 
         DockingProgress = outcome.Progress;
         RemainingDistanceM = outcome.RangeM;
@@ -202,8 +212,9 @@ public sealed partial class SurfaceNavigator
             Mode = SurfaceGuidanceMode.Idle;
         }
 
-        // The setpoint is clamped to the water's ceiling as well as the stage's, because a
-        // berthing approach through a no-wake zone or thin water obeys both.
+        // The stage ceilings cap the closure wanted over the ground, inside Docking.Advance; this
+        // clamps the throttle through the water to the water's own ceiling, because a berthing
+        // approach through a no-wake zone or thin water obeys both.
         return Outcome(Clamped(outcome.Setpoint, input.SpeedCeilingMps));
     }
 
