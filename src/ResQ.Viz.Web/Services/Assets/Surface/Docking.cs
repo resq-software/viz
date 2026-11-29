@@ -534,7 +534,7 @@ public static partial class Docking
             Phase = phase,
             ElapsedSeconds = elapsed,
             ClosestRangeM = closest,
-            PreviousFix = DockingFix.At(in state, deltaSeconds),
+            PreviousFix = DockingFix.At(in state, deltaSeconds, set),
             SmoothedSetEus = SmoothedSet(profile, progress.SmoothedSetEus, set, deltaSeconds),
         };
 
@@ -564,7 +564,8 @@ public static partial class Docking
                 HasMoored: true, HasAborted: false);
         }
 
-        var setpoint = Steer(profile, plan, phase, in state, range, crossTrack, ground, set, hasTrack);
+        var setpoint = Steer(
+            profile, plan, phase, in state, range, crossTrack, ground, set, progress.PreviousFix);
 
         return new DockingOutcome(
             setpoint, running, range, lateral, headingError, SpeedCeilingFor(plan, phase),

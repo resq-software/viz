@@ -40,11 +40,20 @@ namespace ResQ.Viz.Web.Services.Assets.Surface;
 /// was taken, not the step about to be integrated, so a run whose timestep varies still divides
 /// the displacement by the interval that produced it.
 /// </para>
+/// <para>
+/// <see cref="SetEus"/> is, for the same reason, the set that acted over that step: the one the
+/// step was steered against, which <see cref="SurfaceAsset"/> integrates with in the same step.
+/// The propulsive part of the measured ground velocity is that velocity less <em>this</em> set,
+/// not the set in force when it is read. The two differ whenever the set changes between steps,
+/// and subtracting the newer one would read a hull still making way ahead as going astern on the
+/// step a fair set rises.
+/// </para>
 /// </remarks>
 /// <param name="EastM">Scene <c>X</c> coordinate the fix was taken at, in metres.</param>
 /// <param name="SouthM">Scene <c>Z</c> coordinate the fix was taken at, in metres.</param>
 /// <param name="IntervalSeconds">Length of the step integrated after the fix, in seconds. Zero means no fix has been taken.</param>
-public readonly record struct DockingFix(double EastM, double SouthM, double IntervalSeconds)
+/// <param name="SetEus">Set that acted over the step integrated after the fix, in the scene frame, in metres per second.</param>
+public readonly record struct DockingFix(double EastM, double SouthM, double IntervalSeconds, Vector3 SetEus = default)
 {
     /// <summary>No fix taken, which is what the first step of every approach starts from.</summary>
     public static DockingFix None => default;
@@ -53,17 +62,20 @@ public readonly record struct DockingFix(double EastM, double SouthM, double Int
     /// <remarks>
     /// A zero or non-finite interval means there is nothing to divide by, which is the honest
     /// reading of "no measurement yet" rather than an error: the very first step of an approach
-    /// has taken one fix and needs two.
+    /// has taken one fix and needs two. An infinite interval is refused as well as a zero one,
+    /// because a finite displacement over it reads as a hull stopped dead over the ground.
     /// </remarks>
     public bool IsUsable =>
-        IntervalSeconds > 0.0 && double.IsFinite(EastM) && double.IsFinite(SouthM);
+        double.IsFinite(IntervalSeconds) && IntervalSeconds > 0.0
+        && double.IsFinite(EastM) && double.IsFinite(SouthM);
 
     /// <summary>Takes a fix at the pose a step is about to be integrated from.</summary>
     /// <param name="state">Pose the fix is taken at.</param>
     /// <param name="intervalSeconds">Length of the step about to be integrated, in seconds.</param>
+    /// <param name="setEus">Set the step is about to be integrated in, already sanitised.</param>
     /// <returns>The fix to carry into the next step.</returns>
-    public static DockingFix At(in SurfaceMotionState state, double intervalSeconds) =>
-        new(state.EastM, state.SouthM, Math.Max(0.0, intervalSeconds));
+    public static DockingFix At(in SurfaceMotionState state, double intervalSeconds, Vector3 setEus) =>
+        new(state.EastM, state.SouthM, Math.Max(0.0, intervalSeconds), setEus);
 }
 
 /// <summary>How far one docking operation has got, carried between steps.</summary>

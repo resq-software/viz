@@ -232,6 +232,25 @@ public sealed partial class SurfaceDockingHardeningTests
         second.HasMoored.Should().BeFalse("and with two the stream is measured");
     }
 
+    /// <summary>A fix over an infinite interval is no track, so it cannot read a moving hull as stopped.</summary>
+    /// <remarks>
+    /// A metre of displacement over an infinite interval differences to zero, which would secure
+    /// this hull, a metre short of its berth on the terminal heading and making a metre a second,
+    /// as stopped dead over the ground. A fix is a track only over a finite, positive interval.
+    /// </remarks>
+    [Fact]
+    public void A_Fix_Over_An_Infinite_Interval_Is_No_Track()
+    {
+        var plan = BerthingPlan();
+        var here = OnTheCentreline(rangeM: 1.0, surgeMps: 1.0);
+        var fix = new DockingFix(here.EastM, here.SouthM + 1.0, double.PositiveInfinity);
+
+        var outcome = Advance(plan, DockingProgress.Begin with { PreviousFix = fix }, here);
+
+        fix.IsUsable.Should().BeFalse("there is nothing finite to divide the displacement by");
+        outcome.HasMoored.Should().BeFalse("a metre over forever is not a measurement of a hull at rest");
+    }
+
     /// <summary>The first step publishes the water-relative speed, the sway included.</summary>
     /// <remarks>
     /// What a caller reads on the step before there is a track: the log's surge and sway resolved

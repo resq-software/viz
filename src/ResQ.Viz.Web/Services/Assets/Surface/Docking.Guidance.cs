@@ -122,7 +122,7 @@ public static partial class Docking
     /// <param name="crossTrackM">Signed cross-track error, positive to starboard.</param>
     /// <param name="ground">Ground velocity the hull is making, east and south, in metres per second.</param>
     /// <param name="setEus">Velocity an unpowered hull makes good here, in the scene frame.</param>
-    /// <param name="hasTrack">Whether <paramref name="ground"/> was differenced from two fixes.</param>
+    /// <param name="track">Fix <paramref name="ground"/> was differenced from; unusable on the first step.</param>
     /// <returns>The setpoint, inside the hull's own limits.</returns>
     private static SurfaceSetpoint Steer(
         SurfaceProfile profile,
@@ -133,7 +133,7 @@ public static partial class Docking
         double crossTrackM,
         (double EastMps, double SouthMps) ground,
         Vector3 setEus,
-        bool hasTrack)
+        in DockingFix track)
     {
         var line = plan.CentrelineEus;
         double setAlongLine = (setEus.X * line.X) + (setEus.Z * line.Z);
@@ -161,7 +161,7 @@ public static partial class Docking
         double waterAlong = wanted - setAlong;
 
         bool canGoAstern = profile.CanGoAstern;
-        double propulsive = PropulsiveSurgeMps(in state, ground, setEus, hasTrack);
+        double propulsive = PropulsiveSurgeMps(in state, ground, in track);
         double crab = CrabAngleRad(
             plan,
             -setAcross,
@@ -198,26 +198,31 @@ public static partial class Docking
     /// The crab's sense is read from
     /// the same figure, because a crab pushes sideways through the propeller's thrust, not through
     /// the leeway. With no track yet, the log stands in for the first step.
+    /// <para>
+    /// The set taken out is the one that acted over the interval the ground velocity was measured
+    /// across, carried on the fix — not the set in force now. Mixing the two reads a change of set
+    /// as a change of thrust: a hull making 0.2 m/s ahead in slack water reads as going astern at
+    /// 0.3 m/s on the step a 0.5 m/s fair set arrives, and the crab flips to the wrong side.
+    /// <c>A_Rising_Set_Is_Not_Read_As_Thrust</c> pins it.
+    /// </para>
     /// </remarks>
     /// <param name="state">Pose and body velocities at the start of the step.</param>
     /// <param name="ground">Ground velocity the hull is making, east and south.</param>
-    /// <param name="setEus">Velocity an unpowered hull makes good here, in the scene frame.</param>
-    /// <param name="hasTrack">Whether the ground velocity was differenced from two fixes.</param>
+    /// <param name="track">Fix the ground velocity was differenced from, with the set that acted since.</param>
     /// <returns>The propulsive surge, in metres per second.</returns>
     private static double PropulsiveSurgeMps(
         in SurfaceMotionState state,
         (double EastMps, double SouthMps) ground,
-        Vector3 setEus,
-        bool hasTrack)
+        in DockingFix track)
     {
-        if (!hasTrack)
+        if (!track.IsUsable)
         {
             return state.SurgeMps;
         }
 
         double bowEast = Math.Sin(state.HeadingRad);
         double bowSouth = -Math.Cos(state.HeadingRad);
-        return ((ground.EastMps - setEus.X) * bowEast) + ((ground.SouthMps - setEus.Z) * bowSouth);
+        return ((ground.EastMps - track.SetEus.X) * bowEast) + ((ground.SouthMps - track.SetEus.Z) * bowSouth);
     }
 
     /// <summary>Bow angle off the course that cancels a cross-set, in radians.</summary>
@@ -324,8 +329,21 @@ public static partial class Docking
             Math.Max(0.0, waterM) / profile.MinTurnRadiusM,
             profile.MaxYawRateRadPerSec * Math.Max(0.0, TimeToGoSec(profile, plan, rangeM) - lagSec));
 
-        return (TerminalHeadingShare * plan.TerminalHeadingToleranceRad) + turnRad;
+        return TerminalHalfBandRad(plan) + turnRad;
     }
+
+    /// <summary>Half-width of the heading band the law steers inside at the berth, in radians.</summary>
+    /// <remarks>
+    /// <see cref="TerminalHeadingShare"/> of the plan's heading tolerance, and never negative.
+    /// <see cref="DockingPlan.Validated"/> does not range-check that tolerance, and both users
+    /// clamp to plus and minus a figure built on this one — the heading in <see cref="Steer"/>,
+    /// the cross-set the crab can answer in <see cref="AimOffM"/> — so a negative tolerance
+    /// would invert their bounds and throw in the middle of a step.
+    /// </remarks>
+    /// <param name="plan">Plan being flown.</param>
+    /// <returns>The half-band, zero or more.</returns>
+    private static double TerminalHalfBandRad(DockingPlan plan) =>
+        Math.Max(0.0, TerminalHeadingShare * plan.TerminalHeadingToleranceRad);
 
     /// <summary>Path the hull will make ahead through the water between a range and the terminal tolerance, in metres.</summary>
     /// <remarks>
@@ -477,11 +495,13 @@ public static partial class Docking
     {
         double terminalWater = Math.Abs(plan.TerminalSpeedMps - setAlong);
         double authority = terminalWater
-            * Math.Tan(TerminalHeadingShare * plan.TerminalHeadingToleranceRad);
+            * Math.Tan(TerminalHalfBandRad(plan));
         double residual = setAcross - Math.Clamp(setAcross, -authority, authority);
 
-        double secondsToGo = Math.Clamp(
-            rangeM - plan.TerminalToleranceM, 0.0, plan.FinalLengthM - plan.TerminalToleranceM)
+        // A plan whose final stage ends inside the terminal tolerance validates, and leaves no
+        // final-stage water to aim off over; Math.Clamp would throw on the inverted bounds.
+        double finalOutsideToleranceM = Math.Max(0.0, plan.FinalLengthM - plan.TerminalToleranceM);
+        double secondsToGo = Math.Clamp(rangeM - plan.TerminalToleranceM, 0.0, finalOutsideToleranceM)
             / plan.FinalSpeedMps;
 
         double limit = AimOffShare * plan.CorridorHalfWidthM;

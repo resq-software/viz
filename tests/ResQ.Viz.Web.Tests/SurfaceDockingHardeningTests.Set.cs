@@ -74,14 +74,23 @@ public sealed partial class SurfaceDockingHardeningTests
         new((float)eastMps, 0f, (float)-northMps);
 
     /// <summary>A fresh approach whose last fix says the hull is making a stated ground velocity.</summary>
+    /// <remarks>
+    /// The fix also records the set that acted over the step since it, which is what the
+    /// propulsive surge is measured against. A case whose answer depends on that surge in a
+    /// steady set passes the set here as well as to the step; left out, the fix says the set
+    /// has only just arrived.
+    /// </remarks>
     /// <param name="state">Pose the step starts from.</param>
     /// <param name="northMps">Ground speed northward, towards the berth, in metres per second.</param>
     /// <param name="eastMps">Ground speed eastward, in metres per second.</param>
+    /// <param name="setEus">Set that acted over the step since the fix, slack unless stated.</param>
     /// <returns>Progress carrying a fix one step behind <paramref name="state"/>.</returns>
-    private static DockingProgress Tracked(in SurfaceMotionState state, double northMps, double eastMps = 0.0) =>
+    private static DockingProgress Tracked(
+        in SurfaceMotionState state, double northMps, double eastMps = 0.0, Vector3 setEus = default) =>
         DockingProgress.Begin with
         {
-            PreviousFix = new DockingFix(state.EastM - (eastMps * Dt), state.SouthM + (northMps * Dt), Dt),
+            PreviousFix = new DockingFix(
+                state.EastM - (eastMps * Dt), state.SouthM + (northMps * Dt), Dt, setEus),
         };
 
     /// <summary>A vessel heading north at a range and an easting, with a stated surge.</summary>
@@ -97,11 +106,17 @@ public sealed partial class SurfaceDockingHardeningTests
     /// <param name="progress">Progress carried in.</param>
     /// <param name="setEus">Velocity an unpowered hull makes good, in the scene frame.</param>
     /// <param name="profile">Hull, the shipped one unless a case needs another.</param>
+    /// <param name="plan">Plan, the shipped berthing plan unless a case needs another.</param>
     /// <returns>The outcome of the step.</returns>
     private static DockingOutcome AdvanceInSet(
-        SurfaceMotionState state, DockingProgress progress, Vector3 setEus, SurfaceProfile? profile = null) =>
+        SurfaceMotionState state,
+        DockingProgress progress,
+        Vector3 setEus,
+        SurfaceProfile? profile = null,
+        DockingPlan? plan = null) =>
         Docking.Advance(
-            profile ?? Hull, BerthingPlan(), progress, state, Dt, isApproachClear: true, hasPositionFix: true, setEus);
+            profile ?? Hull, plan ?? BerthingPlan(), progress, state, Dt,
+            isApproachClear: true, hasPositionFix: true, setEus);
 
     /// <summary>Progress whose smoothed set has caught up with a set the approach has been in for some time.</summary>
     /// <remarks>
@@ -135,11 +150,67 @@ public sealed partial class SurfaceDockingHardeningTests
         var plan = BerthingPlan();
         var state = HeadingNorth(CorridorRangeM, 0.0, surgeMps: plan.CorridorSpeedMps + 0.5);
 
-        var outcome = AdvanceInSet(state, Tracked(state, plan.CorridorSpeedMps), SetOf(-0.5, 0.0));
+        var set = SetOf(-0.5, 0.0);
+        var outcome = AdvanceInSet(state, Tracked(state, plan.CorridorSpeedMps, setEus: set), set);
 
         outcome.Progress.Phase.Should().Be(DockingPhase.Corridor);
         outcome.Setpoint.SurgeMps.Should().BeApproximately(plan.CorridorSpeedMps + 0.5, 1e-9);
         outcome.Setpoint.YawRateRadPerSec.Should().BeApproximately(0.0, 1e-9, "a set dead ahead needs no crab");
+    }
+
+    /// <summary>A set that rises between two fixes is not read as a change of thrust.</summary>
+    /// <remarks>
+    /// The hull has been making the corridor ceiling in slack water, and a 0.5 m/s fair set
+    /// arrives this step. The ground velocity measured since the last fix is still the 1.5 m/s
+    /// the propeller made, because the set had not acted on it, so the speed loop takes that
+    /// excess off the 1.0 m/s the water now needs: <c>1.0 - (1.5 - 1.0) = 0.5</c>. Taking the
+    /// new set out of the old track instead reads the propeller as making 1.0, finds nothing to
+    /// correct, and commands 1.0. The fix it hands on records the set, so the next step measures
+    /// against the set that acted over it.
+    /// </remarks>
+    [Fact]
+    public void A_Rising_Set_Is_Not_Read_As_Thrust()
+    {
+        const double FairSetMps = 0.5;
+        var plan = BerthingPlan();
+        double ceiling = plan.CorridorSpeedMps;
+        var state = HeadingNorth(CorridorRangeM, 0.0, surgeMps: ceiling);
+        var set = SetOf(FairSetMps, 0.0);
+
+        var outcome = AdvanceInSet(state, Tracked(state, ceiling), set);
+
+        double water = ceiling - FairSetMps;
+        outcome.Progress.Phase.Should().Be(DockingPhase.Corridor);
+        outcome.Setpoint.SurgeMps.Should().BeApproximately(water - (ceiling - water), 1e-9);
+        outcome.Progress.PreviousFix.SetEus.Should().Be(set, "the next track is made in this set");
+    }
+
+    /// <summary>A plan that validates is steered without throwing, however its stages relate.</summary>
+    /// <remarks>
+    /// <see cref="DockingPlan.Validated"/> checks that each term is finite and that the ones that
+    /// must be positive are, not how they relate. A final stage that ends inside the terminal
+    /// tolerance leaves no final-stage water to aim off over, and a negative heading tolerance
+    /// gives a negative half-band; each used to reach <c>Math.Clamp</c> with its bounds inverted,
+    /// which throws in the middle of a simulation step.
+    /// </remarks>
+    /// <param name="shortFinalStage">Whether the final stage ends inside the terminal tolerance.</param>
+    /// <param name="negativeHeadingTolerance">Whether the heading tolerance is negative.</param>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_Plan_That_Validates_Is_Steered_Without_Throwing(bool shortFinalStage, bool negativeHeadingTolerance)
+    {
+        var shipped = BerthingPlan();
+        var plan = (shipped with
+        {
+            FinalLengthM = shortFinalStage ? shipped.TerminalToleranceM / 2.0 : shipped.FinalLengthM,
+            TerminalHeadingToleranceRad = negativeHeadingTolerance ? -0.1 : shipped.TerminalHeadingToleranceRad,
+        }).Validated("plan");
+        var state = HeadingNorth(2.5, 0.0, surgeMps: plan.TerminalSpeedMps);
+
+        var act = () => AdvanceInSet(state, Tracked(state, plan.TerminalSpeedMps), SetOf(0.0, 0.2), plan: plan);
+
+        act.Should().NotThrow();
     }
 
     /// <summary>A fair set stronger than the closure is stemmed by going astern.</summary>
@@ -154,7 +225,8 @@ public sealed partial class SurfaceDockingHardeningTests
         var plan = BerthingPlan();
         var state = HeadingNorth(FinalRangeM, 0.0, surgeMps: plan.FinalSpeedMps - 1.0);
 
-        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps), SetOf(1.0, 0.0));
+        var set = SetOf(1.0, 0.0);
+        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps, setEus: set), set);
 
         outcome.Progress.Phase.Should().Be(DockingPhase.Final);
         outcome.Setpoint.SurgeMps.Should().BeApproximately(plan.FinalSpeedMps - 1.0, 1e-9);
@@ -242,7 +314,8 @@ public sealed partial class SurfaceDockingHardeningTests
         var plan = BerthingPlan();
         var state = HeadingNorth(FinalRangeM, 0.0, surgeMps: plan.FinalSpeedMps);
 
-        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps), SetOf(0.3, 0.0));
+        var set = SetOf(0.3, 0.0);
+        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps, setEus: set), set);
 
         outcome.Setpoint.SurgeMps.Should().BeApproximately(plan.FinalSpeedMps - 0.3, SetResolution);
     }
@@ -328,7 +401,8 @@ public sealed partial class SurfaceDockingHardeningTests
     {
         var state = HeadingNorth(CorridorRangeM, AimedLineEastM, surgeMps: 0.2);
 
-        var outcome = AdvanceInSet(state, Tracked(state, 1.8, 0.5), SetOf(2.0, 0.5));
+        var set = SetOf(2.0, 0.5);
+        var outcome = AdvanceInSet(state, Tracked(state, 1.8, 0.5, setEus: set), set);
 
         outcome.HasAborted.Should().BeFalse();
         outcome.Setpoint.YawRateRadPerSec.Should().BePositive("astern, the stern leads up into the set");

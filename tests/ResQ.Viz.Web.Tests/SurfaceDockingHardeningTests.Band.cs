@@ -183,7 +183,8 @@ public sealed partial class SurfaceDockingHardeningTests
         const double FairSetMps = 1.0;
         var state = HeadingNorth(8.0, 0.0, surgeMps: plan.FinalSpeedMps - FairSetMps);
 
-        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps), SetOf(FairSetMps, 0.3));
+        var set = SetOf(FairSetMps, 0.3);
+        var outcome = AdvanceInSet(state, Tracked(state, plan.FinalSpeedMps, setEus: set), set);
 
         DemandedTurnRad(outcome).Should().BeApproximately(TerminalBandRad(plan), 1e-9);
     }
