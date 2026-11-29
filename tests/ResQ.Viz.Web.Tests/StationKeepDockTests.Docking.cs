@@ -100,7 +100,8 @@ public sealed partial class StationKeepDockTests
     /// <remarks>
     /// The asymmetry that makes a dock a structured operation rather than a <c>goTo</c> with a
     /// smaller tolerance: a transit checks the first of these and nothing else, so it can never
-    /// satisfy the set.
+    /// satisfy the set. Each case carries a fix one step behind it, consistent with the surge it
+    /// states, because a vessel is only ever secured on a measured track.
     /// </remarks>
     /// <param name="rangeM">Range to the berth in metres.</param>
     /// <param name="headingRad">Heading held, in radians clockwise from true north.</param>
@@ -115,11 +116,20 @@ public sealed partial class StationKeepDockTests
         double rangeM, double headingRad, double surgeMps, bool moored)
     {
         var plan = BerthingPlan();
+        var state = OnTheCentreline(rangeM, surgeMps, headingRad);
+        var tracked = DockingProgress.Begin with
+        {
+            PreviousFix = new DockingFix(
+                state.EastM - (surgeMps * Math.Sin(headingRad) * Dt),
+                state.SouthM + (surgeMps * Math.Cos(headingRad) * Dt),
+                Dt),
+        };
+
         var outcome = Docking.Advance(
             DisplacementHull,
             plan,
-            DockingProgress.Begin,
-            OnTheCentreline(rangeM, surgeMps, headingRad),
+            tracked,
+            state,
             Dt,
             isApproachClear: true,
             hasPositionFix: true);

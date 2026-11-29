@@ -111,9 +111,9 @@ public sealed partial class SurfaceDockingHardeningTests
     /// and closing on it at 0.07 m/s, a fifth of the allowance, but the wind is carrying it
     /// across the line at 0.44 m/s with nothing to stop it: in a second it is level with the
     /// berth, in five it is two metres past. The closing rate counts only motion along the
-    /// bearing to the berth, so it reads 0.07; the speed over the ground reads 0.45. Measured on
-    /// the fixed 160-run envelope while the closing rate was the test: 16 of 38 moorings were
-    /// secured at more than 0.40 m/s over the ground, the worst at 3.13 m/s.
+    /// bearing to the berth, so it reads 0.07; the speed over the ground reads 0.45. Measured once
+    /// while the closing rate was the test, over 160 approaches in steady uniform water: 16 of 38
+    /// moorings were secured at more than 0.40 m/s over the ground, the worst at 3.13 m/s.
     /// </remarks>
     [Fact]
     public void A_Hull_Sliding_Past_Its_Berth_Is_Not_Secured()
@@ -149,11 +149,13 @@ public sealed partial class SurfaceDockingHardeningTests
     public void A_Vessel_Opening_From_Its_Berth_Too_Fast_Is_Not_Secured()
     {
         var plan = BerthingPlan();
-        var state = OnTheCentreline(rangeM: 1.0, surgeMps: -1.5 * plan.TerminalSpeedMps);
+        double openingMps = 1.5 * plan.TerminalSpeedMps;
+        var state = OnTheCentreline(rangeM: 1.0, surgeMps: -openingMps);
 
-        var outcome = Advance(plan, DockingProgress.Begin, state);
+        // Tracked, so the case is about the magnitude and not about the missing second fix.
+        var outcome = Advance(plan, Tracked(state, -openingMps), state);
 
-        outcome.ApproachSpeedMps.Should().BeNegative("astern of the berth is away from it");
+        outcome.ApproachSpeedMps.Should().BeApproximately(-openingMps, 1e-9, "astern of the berth is away from it");
         outcome.HasMoored.Should().BeFalse();
     }
 
@@ -196,6 +198,108 @@ public sealed partial class SurfaceDockingHardeningTests
         second.HasMoored.Should().BeFalse(
             "a hull arriving at three metres a second is not secured by having a still log");
         second.HasAborted.Should().BeFalse();
+    }
+
+    /// <summary>A dock issued beside the berth is not secured on its first step, whatever the stream is doing.</summary>
+    /// <remarks>
+    /// The first step of an approach has one fix and nothing to difference it against, so the only
+    /// velocity it has is the water-relative one, which leaves the current out entirely: this hull
+    /// is dead in the water a metre short of its berth, on the terminal heading, and is being
+    /// carried at 1.5 m/s by the stream. Its first step reads, and publishes, a ground speed of
+    /// zero; securing it on that figure would moor a hull going past its berth at a run. The
+    /// second step has a track, measures the 1.5 m/s, and refuses it for that.
+    /// </remarks>
+    /// <param name="setNorthMps">Stream along the terminal heading: positive fair, negative head.</param>
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(-1.5)]
+    public void A_Dock_Issued_Beside_The_Berth_Is_Not_Secured_Before_It_Has_A_Track(double setNorthMps)
+    {
+        var plan = BerthingPlan();
+        var set = new Vector3(0f, 0f, (float)-setNorthMps);
+        var here = OnTheCentreline(rangeM: 1.0, surgeMps: 0.0);
+
+        var first = Docking.Advance(Hull, plan, DockingProgress.Begin, here, Dt, true, true, set);
+
+        first.GroundSpeedMps.Should().Be(0.0, "with one fix the water-relative velocity is all there is");
+        first.HasMoored.Should().BeFalse("a speed known to be missing the current is not a speed to secure on");
+        first.HasAborted.Should().BeFalse();
+
+        var carried = OnTheCentreline(rangeM: 1.0 - (setNorthMps * Dt), surgeMps: 0.0);
+        var second = Docking.Advance(Hull, plan, first.Progress, carried, Dt, true, true, set);
+
+        second.GroundSpeedMps.Should().BeApproximately(Math.Abs(setNorthMps), 1e-9);
+        second.HasMoored.Should().BeFalse("and with two the stream is measured");
+    }
+
+    /// <summary>The first step publishes the water-relative speed, the sway included.</summary>
+    /// <remarks>
+    /// What a caller reads on the step before there is a track: the log's surge and sway resolved
+    /// onto the ground, which in slack water is exact — the leeway is in both. This hull is being
+    /// pushed along and across its bow by a quartering breeze, 0.31 m/s each way, and is not
+    /// secured on its first step whatever it reads.
+    /// </remarks>
+    [Fact]
+    public void The_First_Step_Publishes_The_Water_Relative_Speed_With_The_Sway()
+    {
+        var plan = BerthingPlan();
+        var state = OnTheCentreline(rangeM: 1.0, surgeMps: 0.31, swayMps: 0.31);
+        var leeway = new Vector3(0.31f, 0f, -0.31f);
+
+        var outcome = Docking.Advance(Hull, plan, DockingProgress.Begin, state, Dt, true, true, leeway);
+
+        outcome.GroundSpeedMps.Should().BeApproximately(Math.Sqrt(2.0) * 0.31, 1e-9);
+        outcome.HasMoored.Should().BeFalse();
+        outcome.HasAborted.Should().BeFalse();
+    }
+
+    /// <summary>A vessel drifting with a stream, told to berth just ahead, is secured only once it is stopped over the ground.</summary>
+    /// <remarks>
+    /// The first-step case through the whole stack: the hull lies in a 1 m/s stream along its
+    /// heading until it is going with the water, and the dock is put a metre ahead. It used to be
+    /// secured on the first step at 0.92 m/s over the ground — the coupled stream — and was nine
+    /// metres past its berth ten seconds later. Now it has to take the way off first.
+    /// </remarks>
+    [Fact]
+    public void A_Vessel_Drifting_Onto_A_Berth_Just_Ahead_Is_Secured_Only_Once_Stopped_Over_The_Ground()
+    {
+        const double StreamMps = 1.0;
+        const double East = Math.PI / 2.0;
+        var rig = new VesselRig(new Sea(currentEastMps: StreamMps), East, Vector3.Zero);
+
+        rig.Run(SettleSteps);
+
+        var here = rig.Asset.PositionEus;
+        var berth = new Vector3(here.X + 1f, here.Y, here.Z);
+        double terminalSpeedMps = DockingPlan.For(Hull, here, berth).TerminalSpeedMps;
+
+        SurfaceState(rig.Capture()).SpeedOverGroundMps.Should().BeGreaterThan(
+            2.0 * terminalSpeedMps, "the hull has to be going with the stream for the case to bite");
+
+        rig.Asset.Apply(Command(AssetCommandKind.Dock, berth)).IsAccepted.Should().BeTrue();
+        var previous = rig.Asset.PositionEus;
+        rig.Step();
+
+        rig.Log.Should().NotContain(e => e.Code == Docking.MooredCode, "not on a step with no track");
+
+        // The speed over the step before the event is the one the decision was made on.
+        double speedMps = double.NaN;
+        for (int step = 1; step < SettleSteps; step++)
+        {
+            var now = rig.Asset.PositionEus;
+            if (rig.Log.Exists(e => e.Code is Docking.MooredCode or Docking.AbortedCode))
+            {
+                break;
+            }
+
+            speedMps = Vector3.Distance(now with { Y = 0f }, previous with { Y = 0f }) / Dt;
+            previous = now;
+            rig.Step();
+        }
+
+        rig.Log.Should().ContainSingle(e => e.Code == Docking.MooredCode);
+        speedMps.Should().BeLessThanOrEqualTo(
+            terminalSpeedMps + PublishedSpeedResolutionMps, "secured stopped over the ground, not carried past");
     }
 
     /// <summary>A vessel lying alongside in a fresh beam wind is secured, end to end through the asset.</summary>

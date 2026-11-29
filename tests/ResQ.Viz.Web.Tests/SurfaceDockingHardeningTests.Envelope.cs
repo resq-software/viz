@@ -28,7 +28,8 @@ namespace ResQ.Viz.Web.Tests;
 /// <summary>The berthing envelope in a set, pinned at its edge, and the berths beside a bank that must still moor.</summary>
 /// <remarks>
 /// <b>The edge, not the middle.</b> Each case is the strongest set, in its direction and from its
-/// starting heading, that moors on the fixed 160-run envelope; the cell beyond it is asserted to
+/// starting heading, that moors among 0, 0.1, 0.3, 0.5, 0.75, 1.0, 1.5 and 2.0 m/s of current;
+/// the next strength on that grid is asserted to
 /// fail by name. A law that shrinks the envelope fails the first kind, and a law that buys a
 /// wider one by securing hulls still sliding past the berth fails the speed assertion: the
 /// ground speed on the step that secured the vessel has to be inside the terminal speed.

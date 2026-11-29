@@ -84,10 +84,9 @@ public static partial class Docking
     ///     <c>e'' + 2e'/tau + 2e/tau^2</c> while the hull gathers way, <c>1/sqrt(2)</c>, the
     ///     ratio station keeping runs at; and the brake on top makes it
     ///     <c>e'' + 4e'/tau + 4e/tau^2</c> while it takes way off — critically damped, at twice
-    ///     the natural frequency. Measured on the 160-run envelope: the brake alone moors 83, the
-    ///     loop alone 99 and both 99, but both arrive with more margin under the terminal speed
-    ///     (mean 0.29 m/s over the ground at the moored step against 0.36) and moor ten more cells
-    ///     of a finer sweep between the envelope's strengths.
+    ///     the natural frequency. Both gains are pinned exactly, by
+    ///     <c>A_Hull_Closing_Faster_Than_Wanted_Is_Braked_By_Both_Terms_Of_The_Speed_Loop</c> and
+    ///     <c>A_Hull_Closing_Slower_Than_Wanted_Is_Driven_Harder</c>.
     ///   </description></item>
     ///   <item><description>
     ///     <b>The crab</b> points the required water velocity along the bow; see
@@ -104,8 +103,15 @@ public static partial class Docking
     ///   </description></item>
     /// </list>
     /// <para>
-    /// In slack water, at or below the closure wanted, every term but the coast aim is zero and
-    /// the throttle is the closure, as it always was.
+    /// <b>The stage ceilings cap the closure wanted over the ground, not this setpoint.</b> In slack
+    /// water with the hull making exactly the closure wanted, every term but the coast aim is zero
+    /// and the throttle is the closure. Below it the speed loop asks for up to twice the closure,
+    /// <c>2c - u</c>, so a hull gathering way from rest in the approach stage is given full
+    /// throttle; above it the brake asks for less, down to full astern. What the stage ceiling
+    /// caps is the closure wanted — the closure over the ground the loop drives the hull to, which
+    /// is the quantity the plan's ceilings are defined on. A damped loop settles on its target
+    /// with a small overshoot, so the closure flown runs a few per cent over a stage's ceiling for
+    /// a few seconds after the gate where that ceiling halves.
     /// </para>
     /// </remarks>
     /// <param name="profile">Hull flying the approach.</param>
@@ -187,8 +193,9 @@ public static partial class Docking
     /// The ground velocity less the set, resolved onto the bow. Not the log's surge: the integrator
     /// adds the wind's leeway to the surge it relaxes, so in a breeze the log reads the propeller
     /// plus the leeway along the bow, while the set this law subtracts already contains that
-    /// leeway. A speed loop closed on the log therefore counted the leeway twice — measured, it
-    /// moored 2 of the envelope's 16 wind runs where this moors 8. The crab's sense is read from
+    /// leeway. A speed loop closed on the log therefore counts the leeway twice, which
+    /// <c>The_Speed_Loop_Counts_The_Leeway_Once</c> pins, and loses the envelope-edge wind cases.
+    /// The crab's sense is read from
     /// the same figure, because a crab pushes sideways through the propeller's thrust, not through
     /// the leeway. With no track yet, the log stands in for the first step.
     /// </remarks>
@@ -228,9 +235,9 @@ public static partial class Docking
     /// <c>atan(|across| |along| / (along^2 + eps^2))</c> equals it at speed and eases it out below
     /// <c>eps</c>, half of <see cref="DockingPlan.TerminalSpeedMps"/>: the closure the coast aim
     /// brings the hull across the terminal circle at, below which a crab buys almost no lateral
-    /// speed. Measured: without the easing the envelope is the same and a finer sweep between its
-    /// strengths loses nothing, but one fewer off-grid approach moors; d's 0.1 m/s does the same,
-    /// and the whole terminal speed the same as half.
+    /// speed. The easing is a small effect on outcomes; what pins it is
+    /// <c>A_Beam_Set_Is_Met_With_A_Crab_Into_It</c>, which asserts the eased angle exactly, and
+    /// <c>The_Crab_Eases_Out_As_The_Along_Track_Water_Speed_Falls_To_Zero</c>.
     /// </para>
     /// <para>
     /// <b>Which way to crab is decided by the surge the hull is making, not the one it has been
@@ -282,23 +289,23 @@ public static partial class Docking
     /// <b>A heading change of <c>delta</c> costs <c>R_min * delta</c> of path through the
     /// water</b>, because the rate of turn is capped at <c>|u| / R_min</c> with <c>u</c> the speed
     /// through the water. So the crab the hull may still carry beyond
-    /// <see cref="TerminalHeadingShare"/> of the tolerance is the water path it has left to run,
-    /// from <see cref="WaterPathToGoM"/>, over <c>R_min</c> — less the water it covers while a
-    /// proportional helm answering through a first-order yaw response catches up with a demand
-    /// that is still narrowing, <c>1 / HeadingGainPerSec + tau_r</c> seconds at the speed it has.
-    /// Far out the band is wider than any crab; inside the final stage it narrows as fast as the
-    /// hull can follow.
+    /// <see cref="TerminalHeadingShare"/> of the tolerance is the water path it has left to run
+    /// ahead, from <see cref="WaterPathToGoM"/>, over <c>R_min</c> — less the water it covers
+    /// while a proportional helm answering through a first-order yaw response catches up with a
+    /// demand that is still narrowing, <c>1 / HeadingGainPerSec + tau_r</c> seconds at the speed it
+    /// has — and never more than the hull's rate-of-turn ceiling allows in the time it has left
+    /// after that same lag. The second bound is what holds a hull with little way on near the
+    /// berth to the band: its water term is generous because its present speed is small, but the
+    /// helm's lag alone outlasts the time it has to go. Far out the band is wider than any crab;
+    /// inside the final stage it narrows as fast as the hull can follow.
     /// </para>
     /// <para>
-    /// It used to be measured in metres of <em>ground</em>, right only in slack water: in a head
-    /// set the hull makes more water than ground and the crab came off early, in a fair set less,
-    /// and the band let it hold more crab near the berth than it could take out. The yaw authority
-    /// at the present speed times the time to go is the other obvious reading, and it is measured
-    /// worse: it plans the straightening at the speed the hull has on entering the final stage,
-    /// then runs out of rudder as the speed is taken off, and lost both stern-quarter wind runs
-    /// arriving fifteen degrees off the terminal heading. Against the ground band this moors the
-    /// same approaches, and on the stern quarters at 0.5 m/s no longer passes the berth before
-    /// being secured on the way back.
+    /// Measured in water rather than in ground because they differ by the set: in a head set the
+    /// hull makes more water than ground and a band in metres of ground takes the crab off early,
+    /// and in a fair set it makes less and such a band lets it hold more crab near the berth than
+    /// it can take out. <c>The_Heading_Band_Is_Measured_In_Path_Through_The_Water</c> pins the
+    /// difference; the other band cases in <c>SurfaceDockingHardeningTests.Band.cs</c> pin each
+    /// term of the water path and of the time to go.
     /// </para>
     /// </remarks>
     /// <param name="profile">Hull, read for its turning radius and yaw time constant.</param>
@@ -320,14 +327,24 @@ public static partial class Docking
         return (TerminalHeadingShare * plan.TerminalHeadingToleranceRad) + turnRad;
     }
 
-    /// <summary>Path the hull will make through the water between a range and the terminal tolerance, in metres.</summary>
+    /// <summary>Path the hull will make ahead through the water between a range and the terminal tolerance, in metres.</summary>
     /// <remarks>
     /// The planned closure profile — each stage's ceiling, down onto the coast limit — less the set
     /// along the terminal heading. The closure rises monotonically with range, so it equals the set
     /// at most once, at <c>cross</c>: outside that range the hull out-runs the water and makes
-    /// <c>closure - set</c> through it, inside it the water out-runs the hull, which makes
-    /// <c>set - closure</c> astern. Each part is a ground distance less the set times a time, and
-    /// <see cref="TimeToGoSec"/> gives the times in closed form. Fixed arithmetic over three stages.
+    /// <c>closure - set</c> ahead through it, which is <c>(range - cross)</c> of ground less the
+    /// set times the time it takes, from <see cref="TimeToGoSec"/> in closed form. Fixed arithmetic
+    /// over three stages.
+    /// <para>
+    /// <b>Inside <c>cross</c> nothing is counted.</b> There the set out-runs the closure and the
+    /// hull is held back by going astern, and the crab's sense follows the way it is making, so
+    /// the crab it carried ahead reverses as it goes through zero way — it does not come off.
+    /// Counting the astern water as room to straighten in let a hull carried by a strong fair set
+    /// hold a line-of-sight crab into the gate where the ceiling halves, and lose the line there
+    /// when the crab reversed; with it not counted, the band holds that hull to the terminal band
+    /// once it is being carried, and it moors. A fair set stronger than every ceiling it has left
+    /// to fly therefore gives no water path at all.
+    /// </para>
     /// </remarks>
     /// <param name="profile">Hull, read for its surge time constant.</param>
     /// <param name="plan">Plan carrying the stage boundaries and ceilings.</param>
@@ -362,11 +379,9 @@ public static partial class Docking
             }
         }
 
-        double insideSec = TimeToGoSec(profile, plan, cross);
-        double outsideSec = TimeToGoSec(profile, plan, rangeM) - insideSec;
+        double outsideSec = TimeToGoSec(profile, plan, rangeM) - TimeToGoSec(profile, plan, cross);
 
-        return Math.Max(0.0, (rangeM - cross) - (setAlongMps * outsideSec))
-            + Math.Max(0.0, (setAlongMps * insideSec) - (cross - tolerance));
+        return Math.Max(0.0, (rangeM - cross) - (setAlongMps * outsideSec));
     }
 
     /// <summary>Time the planned closure takes from a range to the terminal tolerance, in seconds.</summary>
@@ -408,9 +423,9 @@ public static partial class Docking
     /// <remarks>
     /// Inside the terminal tolerance rather than on it. With the speed loop the ground closure
     /// follows the coast line closely, and a coast line reaching zero exactly at the tolerance
-    /// brings the hull up to the edge of the terminal circle asymptotically and never across it:
-    /// measured, 46 of the 160-run envelope moored with the aim at the tolerance itself, and not
-    /// every calm one, against 99 and every calm one with it here. Aiming short of the berth by
+    /// brings the hull up to the edge of the terminal circle asymptotically and never across it,
+    /// so not even a calm approach moors; <c>In_Slack_Water_The_Hull_Is_Secured_Crossing_The_Terminal_Circle</c>
+    /// pins it, and with the aim at the tolerance the calm heading sweep fails too. Aiming short of the berth by
     /// half the distance the hull coasts from the terminal speed — <c>tau_u * TerminalSpeedMps / 2</c>
     /// — puts the coast line through the edge of the circle at half the terminal speed, so the
     /// hull is secured as it crosses rather than either stopping outside or sliding through. Only
@@ -436,17 +451,21 @@ public static partial class Docking
     /// <b>So it does what a coxswain does: it aims off.</b> The part of the cross-set the crab on
     /// the terminal band cannot answer at the terminal water speed is the residual, and the hull
     /// is put that much up-set of the line for every second the final stage has left to run at
-    /// its ceiling. The offset shrinks to the centreline as the range falls to the terminal
-    /// tolerance, so the set is what carries the hull onto the berth. Capped at
-    /// <see cref="AimOffShare"/> of the corridor half-width: the corridor is a term of the plan,
-    /// not of the set.
+    /// its ceiling — so far out the offset is the final gate's, and it shrinks to the centreline
+    /// as the range falls to the terminal tolerance, so the set is what carries the hull onto the
+    /// berth. Capped at <see cref="AimOffShare"/> of the corridor half-width: the corridor is a
+    /// term of the plan, not of the set.
     /// </para>
     /// <para>
-    /// Measured under the honest terminal test, which refuses a hull secured while sliding faster
-    /// than the terminal speed: removing the offset loses 10 of the 160-run envelope's 99
-    /// moorings and 2 of its 8 wind moorings. Capping the residual at the most sideways speed an
-    /// honest mooring allows changed nothing — the corridor cap binds first — and dropping the
-    /// offset where the residual exceeds that lost 4, so the residual is used as measured.
+    /// The terminal water speed is the terminal speed less the set along the line, so a head set
+    /// leaves the crab more to work with and a fair one less. The deduction is a few centimetres a
+    /// second on the shipped hull and makes no difference in steady water, but in gusting wind
+    /// from ahead of the beam an approach that aims off by the whole cross-set over-reaches and is
+    /// carried past its berth. <c>A_Cross_Set_The_Terminal_Crab_Answers_Needs_No_Aim_Off</c> pins
+    /// the deduction and its along-set term, <c>Far_Out_The_Aim_Off_Is_The_Final_Gates</c> the
+    /// offset's size where the corridor cap does not bind, and
+    /// <c>A_Beam_Set_Is_Answered_By_Aiming_Off_Up_Set</c> that the hull is up-set at the final
+    /// gate.
     /// </para>
     /// </remarks>
     /// <param name="plan">Plan being flown.</param>
@@ -486,24 +505,29 @@ public static partial class Docking
     /// <para>
     /// <b>One margin, for the sideslip a turn leaves behind.</b> Sway relaxes towards
     /// <c>-r * PivotArmM</c> over <c>tau_r</c>, so a hull that was turning shortly before it is
-    /// secured carries sideways motion through the water the steady bow-tie does not count.
-    /// Measured: an abeam set of 0.40 m/s, 0.0024 m/s beyond the steady bound, moors on the residual
-    /// sway of its crab coming off. The margin is the pivot arm times the yaw ceiling at the
-    /// terminal speed. Every sideslip measured at a moored step, across 224 approaches at 14
-    /// strengths in 8 directions from two starting headings, is inside it — at most 0.038 m/s
-    /// against 0.049.
+    /// secured carries sideways motion through the water the steady bow-tie does not count: an
+    /// abeam set of 0.40 m/s, just beyond the steady bound, moors on the residual sway of its crab
+    /// coming off. The margin is the pivot arm times the yaw ceiling at the terminal speed, the
+    /// steady sideslip of a hull turning as hard as it can at that speed.
+    /// <c>The_Set_Check_Allows_For_The_Sideslip_Of_A_Turn</c> pins it from both sides. It is an
+    /// allowance sized from the model, not a proof: a hull still turning harder than that when it
+    /// reaches the berth could moor where this has already named the set.
     /// </para>
     /// <para>
-    /// The zero-loss check: across the 160-run envelope, a finer sweep between its strengths, the
-    /// 192-run off-grid sweep, a bank 15 m from the berth and a shelving basin, no approach that
-    /// moors with this check removed aborts with it. It names 52 of the 61 envelope approaches that
-    /// would otherwise fail by leaving the corridor, at the corridor gate rather than up to a minute
-    /// later.
+    /// <b>What is and is not claimed.</b> The check is a statement about steady, uniform water,
+    /// and is tested there: the envelope-edge cases in <c>SurfaceDockingHardeningTests.Envelope.cs</c>
+    /// moor with it in force, and the cells beyond them are named at the corridor gate. It is made
+    /// on <see cref="DockingProgress.SmoothedSetEus"/>, so in gusting wind it judges the set the
+    /// hull has been in rather than the last gust, which
+    /// <c>A_Gust_Beyond_The_Hulls_Authority_Does_Not_Abandon_An_Approach</c> pins; a set whose
+    /// average is beyond the limit is still named even though a lull might have let the hull be
+    /// secured. It takes the set at the vessel for the set at the berth, which is wrong where
+    /// the stream slackens near the berth.
     /// </para>
     /// </remarks>
     /// <param name="profile">Hull, read for its ahead and astern limits, pivot arm and turning.</param>
     /// <param name="plan">Plan carrying the terminal heading, its tolerance and the terminal speed.</param>
-    /// <param name="setEus">Velocity an unpowered hull makes good here, in the scene frame.</param>
+    /// <param name="setEus">Set to judge, in the scene frame: the smoothed one, as the machine calls it.</param>
     /// <returns>True when no throttle and no heading inside the tolerance can secure the hull.</returns>
     private static bool SetExceedsAuthority(SurfaceProfile profile, DockingPlan plan, Vector3 setEus)
     {
@@ -561,9 +585,10 @@ public static partial class Docking
     /// <c>(sin h, -cos h)</c> and starboard along <c>(cos h, sin h)</c>, because north is
     /// <c>-Z</c> — restated here rather than reached for, so this file stays arithmetic over its
     /// arguments. That is exact in slack water — leeway included, since the integrator puts the
-    /// leeway into the surge and sway — and misses only the current otherwise, for one step. It
-    /// is why <see cref="DockingProgress.Begin"/> may be handed to this machine from literals and
-    /// still produce the velocity those literals describe.
+    /// leeway into the surge and sway — and it leaves out the current, all of it, which can be
+    /// metres a second. So it steers that one step and is published as that step's
+    /// <see cref="DockingOutcome.GroundSpeedMps"/>, and it is never what a vessel is secured on:
+    /// <see cref="Advance"/> refuses the terminal test until a second fix gives it a track.
     /// </para>
     /// </remarks>
     /// <param name="progress">Progress carrying the previous fix, if one has been taken.</param>

@@ -27,9 +27,10 @@ namespace ResQ.Viz.Web.Tests;
 /// <remarks>
 /// <see cref="Docking.Advance"/> used to be handed no drift at all. Its surge command was a
 /// ground-closure rate commanded as a water-relative surge and floored at zero, and its heading
-/// carried no crab, so on the fixed 160-run envelope it failed at 0.30 m/s of head set (stalled
-/// short and timed out), 0.14 m/s of fair set (carried through the berth), 0.12 m/s of beam set
-/// (carried out of the corridor), and in a 9 m/s wind with no current from every direction.
+/// carried no crab, so — measured once, over 160 approaches from 150 m in steady uniform water —
+/// it failed at 0.30 m/s of head set (stalled short and timed out), 0.14 m/s of fair set (carried
+/// through the berth), 0.12 m/s of beam set (carried out of the corridor), and in a 9 m/s wind
+/// with no current from every direction.
 /// <para>
 /// The plan is the suite's usual one: a berth at the scene origin approached from due south, so
 /// the centreline runs due north, a set to the south is a head set, a set to the north a fair
@@ -101,6 +102,18 @@ public sealed partial class SurfaceDockingHardeningTests
         SurfaceMotionState state, DockingProgress progress, Vector3 setEus, SurfaceProfile? profile = null) =>
         Docking.Advance(
             profile ?? Hull, BerthingPlan(), progress, state, Dt, isApproachClear: true, hasPositionFix: true, setEus);
+
+    /// <summary>Progress whose smoothed set has caught up with a set the approach has been in for some time.</summary>
+    /// <remarks>
+    /// A fresh progress starts its smoothed set at slack water, so a single step in any set is never
+    /// abandoned for it. A case about the abort states the set the approach has been flown in as
+    /// well as the set this step.
+    /// </remarks>
+    /// <param name="progress">Progress to carry the set in.</param>
+    /// <param name="setEus">Set the approach has been in, in the scene frame.</param>
+    /// <returns>The progress, with its smoothed set at <paramref name="setEus"/>.</returns>
+    private static DockingProgress Steadied(DockingProgress progress, Vector3 setEus) =>
+        progress with { SmoothedSetEus = setEus };
 
     /// <summary>Heading the law demanded, relative to the hull's own, from the rate of turn it asked for.</summary>
     /// <param name="outcome">Outcome of a step that did not saturate the helm.</param>
@@ -220,7 +233,8 @@ public sealed partial class SurfaceDockingHardeningTests
     /// This hull is exactly where it should be — closing at the final ceiling with 0.3 m/s of
     /// following leeway — so the command is the 0.42 m/s of propeller that makes that good. A loop
     /// closed on the log reads 0.72 m/s, takes the 0.30 difference for an overspeed, and commands
-    /// 0.12: measured on the envelope, it moored 2 of 16 wind runs to this law's 8.
+    /// 0.12, and the envelope-edge wind cases in <c>SurfaceDockingHardeningTests.Envelope.cs</c>
+    /// stop mooring.
     /// </remarks>
     [Fact]
     public void The_Speed_Loop_Counts_The_Leeway_Once()
@@ -377,14 +391,14 @@ public sealed partial class SurfaceDockingHardeningTests
         var approach = HeadingNorth(60.0, 0.0, surgeMps: 1.5);
         var set = SetOf(0.0, 0.5);
 
-        var atGate = AdvanceInSet(corridor, Tracked(corridor, 1.5), set);
+        var atGate = AdvanceInSet(corridor, Steadied(Tracked(corridor, 1.5), set), set);
 
         atGate.HasAborted.Should().BeTrue();
         atGate.Progress.AbortReason.Should().Be(DockingAbortReason.SetExceedsAuthority);
         atGate.Setpoint.Should().Be(SurfaceSetpoint.Drift, "an abort stops the propeller");
         Docking.ReasonCode(DockingAbortReason.SetExceedsAuthority).Should().Be("docking.setExceedsAuthority");
 
-        AdvanceInSet(approach, Tracked(approach, 1.5), set).HasAborted.Should().BeFalse(
+        AdvanceInSet(approach, Steadied(Tracked(approach, 1.5), set), set).HasAborted.Should().BeFalse(
             "the set near the berth is the one that matters, and the approach stage is not there yet");
     }
 
@@ -401,7 +415,7 @@ public sealed partial class SurfaceDockingHardeningTests
         var state = HeadingNorth(CorridorRangeM, 2.0 * DockingPlan.CorridorBeams * Hull.BeamM, surgeMps: 1.5);
         var progress = Tracked(state, 1.5);
 
-        AdvanceInSet(state, progress, SetOf(0.0, 0.5)).Progress.AbortReason
+        AdvanceInSet(state, Steadied(progress, SetOf(0.0, 0.5)), SetOf(0.0, 0.5)).Progress.AbortReason
             .Should().Be(DockingAbortReason.SetExceedsAuthority);
         AdvanceInSet(state, progress, Vector3.Zero).Progress.AbortReason
             .Should().Be(DockingAbortReason.OutsideCorridor);
@@ -424,7 +438,9 @@ public sealed partial class SurfaceDockingHardeningTests
     {
         var state = HeadingNorth(CorridorRangeM, 0.0, surgeMps: 1.5);
 
-        var outcome = AdvanceInSet(state, Tracked(state, 1.5), SetOf(0.0, eastMps));
+        var set = SetOf(0.0, eastMps);
+
+        var outcome = AdvanceInSet(state, Steadied(Tracked(state, 1.5), set), set);
 
         outcome.HasAborted.Should().Be(isNamed);
     }
@@ -442,10 +458,13 @@ public sealed partial class SurfaceDockingHardeningTests
         var state = HeadingNorth(CorridorRangeM, 0.0, surgeMps: 0.5);
         var progress = Tracked(state, 1.5);
 
-        AdvanceInSet(state, progress, SetOf(1.0, 0.0), noAstern).Progress.AbortReason
+        var fair = SetOf(1.0, 0.0);
+        var head = SetOf(-(Hull.MaxSpeedMps + 0.5), 0.0);
+
+        AdvanceInSet(state, Steadied(progress, fair), fair, noAstern).Progress.AbortReason
             .Should().Be(DockingAbortReason.SetExceedsAuthority);
-        AdvanceInSet(state, progress, SetOf(1.0, 0.0)).HasAborted.Should().BeFalse();
-        AdvanceInSet(state, progress, SetOf(-(Hull.MaxSpeedMps + 0.5), 0.0)).Progress.AbortReason
+        AdvanceInSet(state, Steadied(progress, fair), fair).HasAborted.Should().BeFalse();
+        AdvanceInSet(state, Steadied(progress, head), head).Progress.AbortReason
             .Should().Be(DockingAbortReason.SetExceedsAuthority);
     }
 

@@ -78,8 +78,9 @@ public enum DockingAbortReason
     OperatorCancelled,
 
     /// <summary>
-    /// The set at the vessel is more than this hull can stand against on the terminal pose, so
-    /// the berth cannot be secured at the terminal speed however the approach is flown.
+    /// The set the vessel has been in is more than this hull can stand against on the terminal
+    /// pose, so, if the set at the berth is the same, the berth cannot be secured at the terminal
+    /// speed however the approach is flown.
     /// </summary>
     /// <remarks>
     /// The docking counterpart of <see cref="WaterBlockReason.SetExceedsPropulsion"/>. Along the
@@ -88,6 +89,15 @@ public enum DockingAbortReason
     /// sway actuator can only push sideways by pointing its bow. Checked from the corridor gate
     /// on, so an approach that cannot end in a mooring says so there rather than being carried
     /// out of the corridor a minute later.
+    /// <para>
+    /// Two assumptions, both stated so they are not mistaken for guarantees. It is decided on
+    /// <see cref="DockingProgress.SmoothedSetEus"/>, the set averaged over the hull's surge time
+    /// constant, so a gust the hull is gone through before it could answer does not abandon an
+    /// approach; a set whose average is beyond the limit is named even though a lull might have
+    /// let the hull be secured. And it takes the set at the vessel to be the set at the berth,
+    /// which is exact in uniform water and wrong where the stream slackens near the berth, behind
+    /// a quay or a breakwater.
+    /// </para>
     /// </remarks>
     SetExceedsAuthority,
 }
@@ -311,129 +321,6 @@ public sealed record DockingPlan(
     }
 }
 
-/// <summary>Where a berthing approach last fixed the vessel, and the step that followed the fix.</summary>
-/// <remarks>
-/// Carried between steps so <see cref="Docking.Advance"/> can measure how fast the hull is
-/// actually moving over the ground — the quantity the terminal speed and the stage ceilings are
-/// about. A berth does not move, so that velocity is ground-relative, and the only way to obtain
-/// a ground-relative velocity from a 3-DOF state — whose surge and sway are water-relative by
-/// construction — is to difference two positions. Differencing where the
-/// vessel really got to also captures every influence at once: the set of the tide, the leeway
-/// the wind puts on, the sideslip out of a turn, and any deflection the water mask applied.
-/// <see cref="SurfaceAsset"/> publishes its ground track from the same difference and for the
-/// same reason.
-/// <para>
-/// <see cref="IntervalSeconds"/> is the length of the step integrated <em>after</em> this fix
-/// was taken, not the step about to be integrated, so a run whose timestep varies still divides
-/// the displacement by the interval that produced it.
-/// </para>
-/// </remarks>
-/// <param name="EastM">Scene <c>X</c> coordinate the fix was taken at, in metres.</param>
-/// <param name="SouthM">Scene <c>Z</c> coordinate the fix was taken at, in metres.</param>
-/// <param name="IntervalSeconds">Length of the step integrated after the fix, in seconds. Zero means no fix has been taken.</param>
-public readonly record struct DockingFix(double EastM, double SouthM, double IntervalSeconds)
-{
-    /// <summary>No fix taken, which is what the first step of every approach starts from.</summary>
-    public static DockingFix None => default;
-
-    /// <summary>True when this fix can be differenced against a later position.</summary>
-    /// <remarks>
-    /// A zero or non-finite interval means there is nothing to divide by, which is the honest
-    /// reading of "no measurement yet" rather than an error: the very first step of an approach
-    /// has taken one fix and needs two.
-    /// </remarks>
-    public bool IsUsable =>
-        IntervalSeconds > 0.0 && double.IsFinite(EastM) && double.IsFinite(SouthM);
-
-    /// <summary>Takes a fix at the pose a step is about to be integrated from.</summary>
-    /// <param name="state">Pose the fix is taken at.</param>
-    /// <param name="intervalSeconds">Length of the step about to be integrated, in seconds.</param>
-    /// <returns>The fix to carry into the next step.</returns>
-    public static DockingFix At(in SurfaceMotionState state, double intervalSeconds) =>
-        new(state.EastM, state.SouthM, Math.Max(0.0, intervalSeconds));
-}
-
-/// <summary>How far one docking operation has got, carried between steps.</summary>
-/// <remarks>
-/// A value rather than mutable controller state, so <see cref="Docking.Advance"/> stays a pure
-/// function and a recorded run replays. <paramref name="ClosestRangeM"/> is a running minimum
-/// rather than the previous range, because a hull surging on a swell opens and closes the range
-/// by a few centimetres every second and comparing against the last value alone would call that
-/// an overshoot.
-/// </remarks>
-/// <param name="Phase">Stage reached.</param>
-/// <param name="ElapsedSeconds">Simulated seconds since the operation began.</param>
-/// <param name="ClosestRangeM">Smallest range to the berth reached so far, in metres.</param>
-/// <param name="AbortReason">Why the operation was abandoned, or <see cref="DockingAbortReason.None"/>.</param>
-/// <param name="PreviousFix">
-/// Where the vessel was at the previous step, and how long the step between then and now was.
-/// Optional so that a case stating an approach in literals still constructs, and defaulted to
-/// <see cref="DockingFix.None"/>, which <see cref="Docking.Advance"/> reads as "no ground-track
-/// measurement available yet".
-/// </param>
-public readonly record struct DockingProgress(
-    DockingPhase Phase,
-    double ElapsedSeconds,
-    double ClosestRangeM,
-    DockingAbortReason AbortReason,
-    DockingFix PreviousFix = default)
-{
-    /// <summary>A freshly begun operation, at the approach stage with nothing elapsed.</summary>
-    public static DockingProgress Begin =>
-        new(DockingPhase.Approach, 0.0, double.PositiveInfinity, DockingAbortReason.None);
-
-    /// <summary>Nothing running.</summary>
-    public static DockingProgress Inactive =>
-        new(DockingPhase.Inactive, 0.0, double.PositiveInfinity, DockingAbortReason.None);
-
-    /// <summary>True while the operation is still being flown.</summary>
-    public bool IsActive =>
-        Phase is DockingPhase.Approach or DockingPhase.Corridor or DockingPhase.Final;
-
-    /// <summary>True once the vessel is secured at the terminal pose.</summary>
-    public bool IsMoored => Phase == DockingPhase.Moored;
-
-    /// <summary>True once the operation has been abandoned.</summary>
-    public bool HasAborted => Phase == DockingPhase.Aborted;
-
-    /// <summary>Abandons the operation, naming why.</summary>
-    /// <param name="reason">Condition that abandoned it.</param>
-    /// <returns>Progress in the aborted phase.</returns>
-    public DockingProgress AbortedFor(DockingAbortReason reason) =>
-        this with { Phase = DockingPhase.Aborted, AbortReason = reason };
-}
-
-/// <summary>What one step of a docking operation produced.</summary>
-/// <param name="Setpoint">What to ask the actuators for this step.</param>
-/// <param name="Progress">Progress to carry into the next step.</param>
-/// <param name="RangeM">Range to the berth, in metres.</param>
-/// <param name="LateralOffsetM">Distance from the corridor centreline, in metres. Always non-negative.</param>
-/// <param name="HeadingErrorRad">Signed error against the terminal heading, in radians.</param>
-/// <param name="SpeedLimitMps">Stage ceiling on the closure over the ground in force this step, in metres per second.</param>
-/// <param name="ApproachSpeedMps">
-/// Rate the vessel is closing on the berth, in metres per second; negative while opening. The
-/// component of <paramref name="GroundSpeedMps"/> along the bearing to the berth.
-/// </param>
-/// <param name="GroundSpeedMps">
-/// Speed over the ground, in metres per second: the quantity
-/// <see cref="DockingPlan.TerminalSpeedMps"/> is compared against, published so a caller can see
-/// the number the decision was made on rather than infer it from a log reading, or from a closing
-/// rate, that measures something else.
-/// </param>
-/// <param name="HasMoored">True only on the step that secured the vessel.</param>
-/// <param name="HasAborted">True only on the step that abandoned the operation.</param>
-public readonly record struct DockingOutcome(
-    SurfaceSetpoint Setpoint,
-    DockingProgress Progress,
-    double RangeM,
-    double LateralOffsetM,
-    double HeadingErrorRad,
-    double SpeedLimitMps,
-    double ApproachSpeedMps,
-    double GroundSpeedMps,
-    bool HasMoored,
-    bool HasAborted);
-
 /// <summary>The berthing state machine: staged limits, a corridor, a time budget and named aborts.</summary>
 /// <remarks>
 /// Pure arithmetic over a plan, a progress value and a vessel state. No sampler, no event queue
@@ -453,7 +340,8 @@ public readonly record struct DockingOutcome(
 /// </para>
 /// <para>
 /// The state machine is in this file; how an approach is steered is in
-/// <c>Docking.Guidance.cs</c>. Advisory throughout, as <see cref="DockingPlan"/> says.
+/// <c>Docking.Guidance.cs</c>, and the values it carries between steps are in
+/// <c>Docking.Model.cs</c>. Advisory throughout, as <see cref="DockingPlan"/> says.
 /// </para>
 /// </remarks>
 public static partial class Docking
@@ -531,9 +419,18 @@ public static partial class Docking
     /// <remarks>
     /// <b>Order, and why it is this order.</b> The abort conditions are tested before the
     /// completion test, so an operation that has already left the corridor cannot be moored by
-    /// coincidentally passing through the terminal tolerance on its way past. The stage is
+    /// coincidentally passing through the terminal tolerance on its way past. The one exception is
+    /// <see cref="DockingAbortReason.SetExceedsAuthority"/>, which is a prediction that the
+    /// terminal pose cannot be reached and so yields to a step that has reached it. The stage is
     /// resolved from range alone, so it is a function of geometry rather than of history and
     /// cannot get stuck in a stage the vessel has left.
+    /// <para>
+    /// <b>No vessel is secured on a step without a track.</b> The first step of an approach has
+    /// one fix and nothing to difference it against, so its ground velocity is the water-relative
+    /// one, which leaves out the current; a hull dead in the water and carried past its berth by
+    /// the stream would read as stopped. The terminal test therefore waits for the second fix, one
+    /// step later, rather than secure a vessel on a figure known to be missing a term.
+    /// </para>
     /// <para>
     /// <b>The terminal speed is tested against the speed over the ground, not against the log,
     /// and not against the closing rate alone.</b> The berth is a fixed point of the scene, so
@@ -551,9 +448,10 @@ public static partial class Docking
     /// to the berth. That has a blind spot a steering law can find: inside the terminal tolerance
     /// the corridor is wider than the circle, so a hull carried across the line by a set reaches
     /// the circle off the centreline, and as it slides past abeam of the berth the bearing swings
-    /// across its track and the closing rate falls to zero whatever its speed. Measured on the
-    /// fixed 160-run envelope before this changed: 16 of 38 moorings were secured at more than
-    /// 0.40 m/s over the ground, the worst at 3.13 m/s. The test is now on the magnitude of the
+    /// across its track and the closing rate falls to zero whatever its speed. Measured once, on
+    /// the law before this change, over 160 approaches in steady uniform water: 16 of 38 moorings
+    /// were secured at more than 0.40 m/s over the ground, the worst at 3.13 m/s;
+    /// <c>A_Hull_Sliding_Past_Its_Berth_Is_Not_Secured</c> pins the case. The test is now on the magnitude of the
     /// ground velocity. That is a <em>tightening</em> of the terminal condition, not a new
     /// tolerance: every mooring the old test refused this one refuses too, and the ones it adds
     /// to the refused list are fly-bys.
@@ -562,7 +460,9 @@ public static partial class Docking
     /// <b>The approach is flown over the ground, in the set.</b> The stage ceilings and the coast
     /// limit are rates of closure over the ground, and the steering law in
     /// <c>Docking.Guidance.cs</c> turns them into a throttle and a heading through the water with
-    /// <paramref name="setEus"/> taken out — see <see cref="Steer"/>.
+    /// <paramref name="setEus"/> taken out — see <see cref="Steer"/>. The steering reads the set
+    /// as it is this step; only the abort check reads it smoothed, in
+    /// <see cref="DockingProgress.SmoothedSetEus"/>.
     /// </para>
     /// <para>
     /// Deterministic: fixed arithmetic, no clock — the elapsed time is accumulated from the
@@ -580,7 +480,8 @@ public static partial class Docking
     /// Velocity an unpowered hull makes good here, in metres per second, in the scene frame: the
     /// current times the hull's coupling plus the wind's leeway, which is
     /// <see cref="SurfaceGuidanceInput.PassiveDriftEus"/>. It is taken out of the commanded
-    /// throttle and heading, and it decides <see cref="DockingAbortReason.SetExceedsAuthority"/>.
+    /// throttle and heading, and, smoothed, it decides
+    /// <see cref="DockingAbortReason.SetExceedsAuthority"/>.
     /// Optional, and defaulted to slack water, so a case stating an approach in literals still
     /// constructs; a caller flying a real hull in real water must pass it, or the approach stalls
     /// in a head set, overshoots in a fair one and is carried out of the corridor by a beam one.
@@ -627,15 +528,26 @@ public static partial class Docking
         double elapsed = progress.ElapsedSeconds + Math.Max(0.0, deltaSeconds);
         double closest = Math.Min(progress.ClosestRangeM, range);
         var phase = StageFor(plan, range);
+        bool hasTrack = progress.PreviousFix.IsUsable;
         var running = progress with
         {
             Phase = phase,
             ElapsedSeconds = elapsed,
             ClosestRangeM = closest,
             PreviousFix = DockingFix.At(in state, deltaSeconds),
+            SmoothedSetEus = SmoothedSet(profile, progress.SmoothedSetEus, set, deltaSeconds),
         };
 
-        if (AbortReasonFor(profile, plan, in running, range, lateral, isApproachClear, hasPositionFix, set)
+        // The magnitude of the whole ground velocity: a hull being carried away from its berth,
+        // or across it, is no more secured than one arriving too fast. Measured from a track
+        // only: see the remarks on why a single fix is not enough.
+        bool isSecured = hasTrack
+            && range <= plan.TerminalToleranceM
+            && Math.Abs(headingError) <= plan.TerminalHeadingToleranceRad
+            && groundSpeed <= plan.TerminalSpeedMps;
+
+        if (AbortReasonFor(
+                profile, plan, in running, range, lateral, isApproachClear, hasPositionFix, isSecured)
             is { } abort)
         {
             return new DockingOutcome(
@@ -643,11 +555,7 @@ public static partial class Docking
                 0.0, approach, groundSpeed, HasMoored: false, HasAborted: true);
         }
 
-        // The magnitude of the whole ground velocity: a hull being carried away from its berth,
-        // or across it, is no more secured than one arriving too fast.
-        if (range <= plan.TerminalToleranceM
-            && Math.Abs(headingError) <= plan.TerminalHeadingToleranceRad
-            && groundSpeed <= plan.TerminalSpeedMps)
+        if (isSecured)
         {
             return new DockingOutcome(
                 SurfaceSetpoint.Drift,
@@ -656,8 +564,7 @@ public static partial class Docking
                 HasMoored: true, HasAborted: false);
         }
 
-        var setpoint = Steer(
-            profile, plan, phase, in state, range, crossTrack, ground, set, progress.PreviousFix.IsUsable);
+        var setpoint = Steer(profile, plan, phase, in state, range, crossTrack, ground, set, hasTrack);
 
         return new DockingOutcome(
             setpoint, running, range, lateral, headingError, SpeedCeilingFor(plan, phase),
@@ -706,6 +613,36 @@ public static partial class Docking
         : rangeM > plan.FinalLengthM ? DockingPhase.Corridor
         : DockingPhase.Final;
 
+    /// <summary>The set smoothed over one more step, in the scene frame, in metres per second.</summary>
+    /// <remarks>
+    /// A first-order filter at the hull's surge time constant, <c>tau_u</c>, the slowest of its
+    /// responses: the integrator relaxes the leeway into surge over <c>tau_u</c> and into sway
+    /// over the shorter <c>tau_r</c>, and a gust shorter than that is gone before the hull has
+    /// answered it. The weather's turbulent mode redraws its gusts every second, at up to thirty
+    /// per cent of the wind, so an instantaneous set can be beyond the hull's authority on one
+    /// step and well inside it the next while the hull itself goes on as before. One exponential
+    /// per step, with no clock and no history beyond the value carried, so the machine stays a
+    /// pure function. A value that is not a usable number restarts from slack water.
+    /// </remarks>
+    /// <param name="profile">Hull, read for its surge time constant.</param>
+    /// <param name="smoothedEus">Smoothed set carried in from the previous step.</param>
+    /// <param name="setEus">Set this step, already sanitised.</param>
+    /// <param name="deltaSeconds">Timestep in seconds.</param>
+    /// <returns>The smoothed set to carry forward.</returns>
+    private static Vector3 SmoothedSet(
+        SurfaceProfile profile, Vector3 smoothedEus, Vector3 setEus, double deltaSeconds)
+    {
+        var from = float.IsFinite(smoothedEus.X) && float.IsFinite(smoothedEus.Z)
+            ? smoothedEus
+            : Vector3.Zero;
+        double share = 1.0 - Math.Exp(-Math.Max(0.0, deltaSeconds) / profile.SurgeTimeConstantSec);
+
+        return new Vector3(
+            (float)(from.X + ((setEus.X - from.X) * share)),
+            0f,
+            (float)(from.Z + ((setEus.Z - from.Z) * share)));
+    }
+
     /// <summary>Ceiling on the closure over the ground in force for a stage, in metres per second.</summary>
     /// <param name="plan">Plan carrying the staged limits.</param>
     /// <param name="phase">Stage in force.</param>
@@ -728,17 +665,20 @@ public static partial class Docking
     /// The corridor and set tests are deliberately skipped in <see cref="DockingPhase.Approach"/>:
     /// a vessel closing on the corridor entry from off to one side is doing exactly what that
     /// stage is for, and the set that matters is the one near the berth, which the vessel is not
-    /// yet in. From the corridor gate on, both are tested every step.
+    /// yet in. From the corridor gate on, both are tested every step — the set test on
+    /// <see cref="DockingProgress.SmoothedSetEus"/>, and not on a step whose pose would secure the
+    /// vessel, because a prediction that the berth cannot be reached is wrong on a step that has
+    /// reached it.
     /// </para>
     /// </remarks>
     /// <param name="profile">Hull flying the approach, read for the overshoot margin and its authority.</param>
     /// <param name="plan">Plan whose terms apply.</param>
-    /// <param name="progress">Progress including this step's stage and elapsed time.</param>
+    /// <param name="progress">Progress including this step's stage, elapsed time and smoothed set.</param>
     /// <param name="rangeM">Range to the berth, in metres.</param>
     /// <param name="lateralOffsetM">Distance from the centreline, in metres.</param>
     /// <param name="isApproachClear">False when the berth or the water to it is no longer navigable.</param>
     /// <param name="hasPositionFix">False once position quality has been lost.</param>
-    /// <param name="setEus">Velocity an unpowered hull makes good here, in the scene frame.</param>
+    /// <param name="isSecured">True when this step's pose meets every terminal condition.</param>
     /// <returns>The reason to abort, or null.</returns>
     private static DockingAbortReason? AbortReasonFor(
         SurfaceProfile profile,
@@ -748,7 +688,7 @@ public static partial class Docking
         double lateralOffsetM,
         bool isApproachClear,
         bool hasPositionFix,
-        Vector3 setEus)
+        bool isSecured)
     {
         if (!isApproachClear)
         {
@@ -760,7 +700,9 @@ public static partial class Docking
             return DockingAbortReason.PositionLost;
         }
 
-        if (progress.Phase != DockingPhase.Approach && SetExceedsAuthority(profile, plan, setEus))
+        if (progress.Phase != DockingPhase.Approach
+            && !isSecured
+            && SetExceedsAuthority(profile, plan, progress.SmoothedSetEus))
         {
             return DockingAbortReason.SetExceedsAuthority;
         }
