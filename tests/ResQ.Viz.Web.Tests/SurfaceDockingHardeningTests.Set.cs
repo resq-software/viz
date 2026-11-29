@@ -388,6 +388,25 @@ public sealed partial class SurfaceDockingHardeningTests
             "the set near the berth is the one that matters, and the approach stage is not there yet");
     }
 
+    /// <summary>A set the hull cannot stand against is named ahead of the corridor departure it causes.</summary>
+    /// <remarks>
+    /// The precedence the abort conditions document: a set beyond the hull's authority makes the
+    /// berth unreachable, which is the more useful thing to tell an operator than that the hull it
+    /// carried sideways has left the corridor. The same hull, as far off the line, in slack water
+    /// is abandoned for the corridor alone.
+    /// </remarks>
+    [Fact]
+    public void A_Set_Beyond_The_Hulls_Authority_Is_Named_Ahead_Of_The_Corridor_Departure_It_Causes()
+    {
+        var state = HeadingNorth(CorridorRangeM, 2.0 * DockingPlan.CorridorBeams * Hull.BeamM, surgeMps: 1.5);
+        var progress = Tracked(state, 1.5);
+
+        AdvanceInSet(state, progress, SetOf(0.0, 0.5)).Progress.AbortReason
+            .Should().Be(DockingAbortReason.SetExceedsAuthority);
+        AdvanceInSet(state, progress, Vector3.Zero).Progress.AbortReason
+            .Should().Be(DockingAbortReason.OutsideCorridor);
+    }
+
     /// <summary>The set check allows for the sideslip a turn leaves behind, and no more.</summary>
     /// <remarks>
     /// The steady bound for a beam set is <c>TerminalSpeedMps / cos(tolerance)</c>, 0.3656 m/s. An
