@@ -25,6 +25,18 @@ export default defineConfig({
   // are recognised when referenced via `new URL(..., import.meta.url)`.
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.ktx2', '**/*.hdr'],
   build: {
+    // Keep Three.js in its own vendor chunk. Rolldown 1.3 otherwise hoists
+    // `three.core` into the entry chunk, which pushes the gated entry past
+    // the bundle budget even though the total client size is unchanged.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]build[\\/]/ },
+          ],
+        },
+      },
+    },
     outDir: '../wwwroot',
     // Clean the output dir on rebuild. Without this, Vite accumulates
     // stale hash-renamed chunks across builds (9+ duplicates of the
