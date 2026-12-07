@@ -8,12 +8,11 @@
 // browser, init failure).
 //
 // What it shows:
-//   • Mesh-link LoS queries — totalQueries / totalRays / peakSlotDepth
+//   • LiDAR scans — totalQueries / totalRays / peakSlotDepth
 //     / raysOutsideWorld. Slot depth > 1 means callers are queueing
 //     waiting for GPU + readback; raysOutsideWorld > 0 means the sim
 //     is operating outside the brick map's AABB (4000 m terrain vs
 //     1024 m default sensor world — see project memory).
-//   • LiDAR scans — same shape, separate manager.
 //
 // Update cost is negligible: a handful of innerText writes per frame
 // behind a `hidden` short-circuit when the panel is closed.
@@ -35,7 +34,6 @@ interface Row {
 export class SensorStatsOverlay {
     private readonly _panel:  HTMLDivElement;
     private readonly _status: HTMLSpanElement;
-    private readonly _meshLink: Row;
     private readonly _lidar:    Row;
     private _visible = false;
 
@@ -49,14 +47,13 @@ export class SensorStatsOverlay {
 
         const header = document.createElement('div');
         header.className = 'sensor-stats-header';
-        header.textContent = 'sensor stack';
+        header.textContent = 'Simulator diagnostics';
         const status = document.createElement('span');
         status.className = 'sensor-stats-status';
         status.textContent = 'offline';
         header.appendChild(status);
         panel.appendChild(header);
 
-        this._meshLink = SensorStatsOverlay._mountSection(panel, 'mesh-link');
         this._lidar    = SensorStatsOverlay._mountSection(panel, 'lidar');
 
         document.body.appendChild(panel);
@@ -87,7 +84,6 @@ export class SensorStatsOverlay {
             return;
         }
         this._status.textContent = 'online';
-        SensorStatsOverlay._writeRow(this._meshLink, ctx.los.stats);
         SensorStatsOverlay._writeRow(this._lidar, ctx.lidar.stats);
     }
 

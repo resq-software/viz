@@ -37,7 +37,7 @@ namespace ResQ.Viz.Web.Services;
 /// <param name="Pose">Frame-qualified spawn pose. Orientation is a request an asset with no heading authority may ignore.</param>
 /// <param name="AssetId">Requested identifier, or null to let the server mint one.</param>
 /// <param name="DisplayName">Operator-facing name, or null to fall back to the identifier.</param>
-/// <param name="Vendor">Equipment maker, for vendor-specific visual treatment. Null or empty means unattributed.</param>
+/// <param name="Vendor">Equipment-maker tag, for display and roster search only. Null or empty means unattributed.</param>
 /// <param name="Model">Vendor's model designation, or null when unknown.</param>
 /// <param name="AgencyId">Owning agency, for multi-agency scenarios.</param>
 /// <param name="FleetId">Fleet or group, for bulk selection and tasking.</param>

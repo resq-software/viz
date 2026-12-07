@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ResQ Viz",
   "short_name": "ResQ Viz",
-  "description": "Real-time 3D coordination for autonomous drone swarms — mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.",
+  "description": "ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.",
   "lang": "en-US",
   "dir": "ltr",
   "start_url": "/",

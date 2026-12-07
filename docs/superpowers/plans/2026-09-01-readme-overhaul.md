@@ -831,7 +831,7 @@ jq -r '
   src/ResQ.Viz.Web/appsettings.json
 ```
 
-The collapsed table must contain all 19 names: `single`, `swarm-5`, `swarm-20`, `sar`, `multi-agency-sar`, `wildfire-interface`, `hurricane-melissa`, `flood-riverine`, `urban-collapse`, `alpine-sar`, `canyon-sar`, `mixed-ground`, `ground-convoy`, `coastal-search`, `coastal-transit`, `flood-response`, `port-incident`, `link-loss-divergence`, and `mixed-load-150`. Report air/ground/surface composition rather than only total rows for every mixed scenario.
+The collapsed table must contain all 19 names: `single`, `swarm-5`, `swarm-20`, `sar`, `multi-agency-sar`, `wildfire-interface`, `hurricane-landfall`, `flood-riverine`, `urban-collapse`, `alpine-sar`, `canyon-sar`, `mixed-ground`, `ground-convoy`, `coastal-search`, `coastal-transit`, `flood-response`, `port-incident`, `link-loss-divergence`, and `mixed-load-150`. Report air/ground/surface composition rather than only total rows for every mixed scenario.
 
 - [ ] **Step 3: Document environment coupling accurately**
 

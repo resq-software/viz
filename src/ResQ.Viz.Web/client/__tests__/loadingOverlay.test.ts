@@ -84,7 +84,7 @@ describe('LoadingOverlay startup status', () => {
     expect(element.getAttribute('aria-live')).toBe('off');
     expect(element.querySelector('.loading-title')?.textContent).toBe('ResQ Viz');
     expect(element.querySelector('.loading-phase')?.textContent).toBe('Initializing geometry cache');
-    expect(element.querySelector('.loading-sub')?.textContent).toBe('Live coordination');
+    expect(element.querySelector('.loading-sub')?.textContent).toBe('Browser-based simulation');
     const retry = element.querySelector<HTMLButtonElement>('.loading-retry');
     expect(retry?.disabled).toBe(true);
     expect(document.activeElement).not.toBe(retry);

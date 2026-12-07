@@ -4,9 +4,9 @@
 """Regenerate the ResQ Viz Open Graph banner (1200x630).
 
 Composition follows the apex site's og-banner visual language — dark ground,
-faint grid, radar rings, the canonical mark, dashed mesh links to labelled
-nodes, mono uppercase data labels, semantic status chips — so a link to
-viz.resq.software reads as the same family as resq.software.
+faint grid, radar rings, the canonical mark, dashed links to unlabelled
+nodes and a mono uppercase tagline — so a link to viz.resq.software reads as
+the same family as resq.software.
 
 Colours are the brand tokens from the style guide, converted from oklch to
 sRGB (see PALETTE). Nothing here is eyeballed, and the mark is vendored
@@ -58,12 +58,12 @@ def rings() -> str:
                    f'stroke="{MONO}" stroke-width="1.5" opacity="{o}"/>')
     return "".join(out)
 
-# Peripheral swarm nodes: (x, y, label, colour, radius)
+# Peripheral nodes: (x, y, label, colour, radius)
 NODES = [
-    (300, 118, "DRN-04 ACTIVE", BLUE, 7),
-    (1045, 96, "DRN-07", BLUE, 7),
+    (300, 118, None, BLUE, 7),
+    (1045, 96, None, BLUE, 7),
     (232, 372, None, BLUE, 5),
-    (1086, 402, "DRN-09", BLUE, 6),
+    (1086, 402, None, BLUE, 6),
     (500, 92, None, AMBER, 5),
     (905, 482, None, RED, 5),
 ]
@@ -81,24 +81,6 @@ def mesh() -> str:
                        f'letter-spacing="1.2" fill="{MONO}">{label}</text>')
     return "".join(out)
 
-def chip(x: int, label: str, colour: str) -> tuple[str, int]:
-    w = 20 + int(len(label) * 9.2)
-    svg = (f'<g><rect x="{x}" y="556" width="{w}" height="34" rx="6" fill="{CARD}" '
-           f'stroke="{colour}" stroke-opacity="0.55"/>'
-           f'<text x="{x + w / 2:.0f}" y="578" font-family="{MONOF}" font-size="14" '
-           f'letter-spacing="1.4" fill="{colour}" text-anchor="middle">{label}</text></g>')
-    return svg, w
-
-def chips() -> str:
-    out, x = [], 1140
-    for label, colour in (("ZONE ALPHA", AMBER), ("MESH OK", BLUE), ("12 ONLINE", GREEN)):
-        w = 20 + int(len(label) * 9.2)
-        x -= w
-        svg, _ = chip(x, label, colour)
-        out.append(svg)
-        x -= 14
-    return "".join(out)
-
 off = (1 - MARK_SIZE / 512) / 2
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="{BG}"/>
@@ -112,9 +94,7 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" view
   <text x="60" y="58" font-family="{MONOF}" font-size="15" letter-spacing="2.4" fill="{MUTED}">VIZ.RESQ.SOFTWARE</text>
 
   <text x="60" y="502" font-family="{SANS}" font-size="76" font-weight="bold" fill="{FG}">ResQ<tspan fill="{BLUE}" dx="20">Viz</tspan></text>
-  <text x="62" y="540" font-family="{MONOF}" font-size="16" letter-spacing="3.2" fill="{MUTED}">REAL-TIME SWARM VISUALIZATION</text>
-
-  {chips()}
+  <text x="62" y="540" font-family="{MONOF}" font-size="16" letter-spacing="3.2" fill="{MUTED}">BROWSER-BASED MULTI-DRONE SIMULATION</text>
 </svg>
 '''
 

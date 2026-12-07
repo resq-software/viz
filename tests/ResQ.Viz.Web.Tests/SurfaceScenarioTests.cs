@@ -90,7 +90,7 @@ public sealed partial class SurfaceScenarioTests
     public static TheoryData<string> PreSurfacePresets => new()
     {
         "single", "swarm-5", "swarm-20", "sar", "multi-agency-sar", "wildfire-interface",
-        "hurricane-melissa", "flood-riverine", "urban-collapse", "alpine-sar", "canyon-sar",
+        "hurricane-landfall", "flood-riverine", "urban-collapse", "alpine-sar", "canyon-sar",
         "mixed-ground", "ground-convoy",
     };
 
@@ -409,7 +409,7 @@ public sealed partial class SurfaceScenarioTests
         new ScenarioService(AppConfiguration()).TryRun("coastal-search", room).Should().BeTrue();
 
         room.GetSnapshot().Select(d => d.Id).Should()
-            .Equal("cs-overwatch-1", "cs-overwatch-2", "cs-relay-1");
+            .Equal("cs-air-1", "cs-air-2", "cs-air-3");
 
         var frame = room.CaptureAssetFrame();
         frame.Descriptors.Should().HaveCount(8);

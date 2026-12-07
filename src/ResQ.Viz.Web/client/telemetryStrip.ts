@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Shows every live drone as a compact row on the right edge of the canvas.
-// Each row carries: vendor-tint chip, drone id, battery bar, altitude,
+// Each row carries: a neutral chip, drone id, battery bar, altitude,
 // horizontal speed, and status badge. Complements DronePanel (which shows
 // only the *selected* drone's details) — the strip is the "all units, at a
 // glance" view an operator wants during a multi-agency op.
@@ -37,16 +37,8 @@ const SEVERITY_RANK: Record<LEDState, number> = {
 // visual hint, not safety-of-flight).
 const CLASSIFY_BATTERY_WARN = 0.20;
 
-// Vendor colour palette — mirrors VENDOR_COLORS in drones.ts so a chip on
-// the strip matches the drone's body tint. Any unknown vendor falls back to
-// a neutral grey.
-const VENDOR_CHIP_COLOR: Record<string, string> = {
-    skydio:        '#4f8bff',
-    autel:         '#ff9a2e',
-    anzu:          '#b45cff',
-    'resq-stock':  '#2dd4bf',
-};
-const VENDOR_CHIP_DEFAULT = '#64748b';
+// Every row's chip is the same neutral grey, whatever the drone's vendor tag.
+const CHIP_COLOR = '#64748b';
 
 // Status class → CSS accent used for the left border + badge tint. Unknown
 // statuses render as the neutral "info" accent.
@@ -63,7 +55,6 @@ function _statusClass(status?: string): string {
 
 interface Row {
     el:     HTMLDivElement;
-    chip:   HTMLSpanElement;
     id:     HTMLSpanElement;
     bat:    HTMLSpanElement;
     batFill:HTMLDivElement;
@@ -184,6 +175,7 @@ export class TelemetryStrip {
 
         const chip = document.createElement('span');
         chip.className = 'ts-chip';
+        chip.style.backgroundColor = CHIP_COLOR;
 
         const id = document.createElement('span');
         id.className = 'ts-id';
@@ -204,11 +196,10 @@ export class TelemetryStrip {
         status.className = 'ts-status';
 
         el.append(chip, id, bat, alt, vel, status);
-        return { el, chip, id, bat, batFill, alt, vel, status };
+        return { el, id, bat, batFill, alt, vel, status };
     }
 
     private _updateRow(row: Row, d: DroneState): void {
-        row.chip.style.backgroundColor = VENDOR_CHIP_COLOR[d.vendor ?? ''] ?? VENDOR_CHIP_DEFAULT;
         row.id.textContent = d.id;
 
         const battery = Math.max(0, Math.min(100, d.battery ?? 100));

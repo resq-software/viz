@@ -1,31 +1,12 @@
-// ResQ Viz - Mission chrome (top-center scenario / time / phase strip)
+// ResQ Viz - Mission chrome (top-center scenario / time strip)
 // SPDX-License-Identifier: Apache-2.0
 //
-// Narrative strip rendered above the center of the canvas. Reads its state
-// from the last scenario-start event plus the live sim-time in each frame.
+// Strip rendered above the center of the canvas in legacy mode. Reads its
+// state from the last scenario-start event plus the sim-time in each frame.
 //
-//     MULTI-AGENCY-SAR   ·   T+ 00:42   ·   DETECTION
-//
-// Phase labels are time-gated on the scenario's elapsed clock for demo
-// framing; they are not a real consensus-round signal yet. Wired to be
-// swapped for a server-driven phase once `MeshVizState` exposes it.
+//     MULTI-AGENCY   ·   T+ 00:42
 
-/** Phase cutoffs (elapsed seconds) — match the narrative sequence in the spec. */
-const PHASES: { at: number; label: string }[] = [
-    { at:   0, label: 'Recon'      },
-    { at:  15, label: 'Detection'  },
-    { at:  45, label: 'Engagement' },
-    { at:  90, label: 'RTL'        },
-];
-
-function phaseAt(t: number): string {
-    let current = PHASES[0]?.label ?? '';
-    for (const p of PHASES) {
-        if (t >= p.at) current = p.label;
-        else break;
-    }
-    return current;
-}
+import { scenarioCardFor } from './scenarioCatalog';
 
 /** Pretty-prints elapsed seconds as `HH:MM:SS` (or `MM:SS` under 1h). */
 function formatElapsed(sec: number): string {
@@ -41,7 +22,6 @@ export class MissionChrome {
     private readonly _el: HTMLDivElement;
     private readonly _nameEl: HTMLSpanElement;
     private readonly _timeEl: HTMLSpanElement;
-    private readonly _phaseEl: HTMLSpanElement;
 
     private _scenarioName: string | null = null;
     /** Sim time at which the current scenario was anchored as t=0. */
@@ -58,19 +38,14 @@ export class MissionChrome {
 
         this._nameEl  = document.createElement('span');
         this._timeEl  = document.createElement('span');
-        this._phaseEl = document.createElement('span');
         this._nameEl.className  = 'mc-name';
         this._timeEl.className  = 'mc-time';
-        this._phaseEl.className = 'mc-phase';
 
         const sep1 = document.createElement('span');
-        const sep2 = document.createElement('span');
         sep1.className = 'mc-sep';
-        sep2.className = 'mc-sep';
         sep1.textContent = '·';
-        sep2.textContent = '·';
 
-        this._el.append(this._nameEl, sep1, this._timeEl, sep2, this._phaseEl);
+        this._el.append(this._nameEl, sep1, this._timeEl);
         document.body.appendChild(this._el);
 
         document.addEventListener('resq:scenario-start', (ev) => {
@@ -91,7 +66,6 @@ export class MissionChrome {
         this._needsAnchor = false;
         this._nameEl.textContent = '';
         this._timeEl.textContent = '';
-        this._phaseEl.textContent = '';
         this._el.classList.add('hidden');
         this._el.setAttribute('aria-hidden', 'true');
     }
@@ -110,22 +84,17 @@ export class MissionChrome {
         }
         const elapsed = Math.max(0, simTime - this._scenarioStartTime);
 
-        // Called at ~10 Hz. The formatted time flips once per second and the
-        // phase flips even less often — guard the DOM writes so we don't
-        // churn layout on every frame.
+        // Called at ~10 Hz. The formatted time flips once per second — guard
+        // the DOM write so we don't churn layout on every frame.
         const timeStr = `T+ ${formatElapsed(elapsed)}`;
         if (this._timeEl.textContent !== timeStr) this._timeEl.textContent = timeStr;
-
-        const phase = phaseAt(elapsed);
-        if (this._phaseEl.textContent !== phase) this._phaseEl.textContent = phase;
     }
 
     private _onScenarioStart(name: string): void {
         this._scenarioName = name;
         this._needsAnchor = true;
-        this._nameEl.textContent  = name.toUpperCase();
+        this._nameEl.textContent  = scenarioCardFor(name).label;
         this._timeEl.textContent  = 'T+ 00:00';
-        this._phaseEl.textContent = PHASES[0]?.label ?? '';
         this._el.classList.remove('hidden');
         this._el.setAttribute('aria-hidden', 'false');
     }

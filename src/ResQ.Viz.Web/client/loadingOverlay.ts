@@ -4,8 +4,8 @@
 // Full-screen overlay with two tactical states:
 //
 //   CONNECTING    — cold-load spinner with cycling phase text
-//                   ("Initializing geometry cache" → "Establishing mesh
-//                    link" → "Synchronizing frames"). Dismisses on first
+//                   ("Initializing geometry cache" → "Connecting to the
+//                    simulation" → "Synchronizing frames"). Dismisses on first
 //                   frame.
 //
 //   DISCONNECTED  — after SignalR closes and stays closed for 5s, a
@@ -19,7 +19,7 @@ import type { OperatorBootStatus } from './operator/types';
 
 const PHASES = [
     'Initializing geometry cache',
-    'Establishing mesh link',
+    'Connecting to the simulation',
     'Synchronizing frames',
 ];
 
@@ -68,7 +68,7 @@ export class LoadingOverlay {
         this._subtitleEl.className = 'loading-sub';
 
         this._titleEl.textContent    = 'ResQ Viz';
-        this._subtitleEl.textContent = 'Live coordination';
+        this._subtitleEl.textContent = 'Browser-based simulation';
 
         const retry = document.createElement('button');
         retry.className = 'loading-retry';
@@ -158,7 +158,7 @@ export class LoadingOverlay {
         // Reset title/subtitle so if the overlay re-shows later, it comes
         // back in a known good state.
         this._titleEl.textContent    = 'ResQ Viz';
-        this._subtitleEl.textContent = 'Live coordination';
+        this._subtitleEl.textContent = 'Browser-based simulation';
     }
 
     /**
@@ -181,7 +181,7 @@ export class LoadingOverlay {
         this._setVisible(true);
         this._setRetryAvailable(false);
         this._titleEl.textContent = 'ResQ Viz';
-        this._subtitleEl.textContent = 'Live coordination';
+        this._subtitleEl.textContent = 'Browser-based simulation';
         this._setStatus(text);
     }
 
@@ -192,7 +192,7 @@ export class LoadingOverlay {
         this._setVisible(true);
         this._setRetryAvailable(false);
         this._titleEl.textContent = 'ResQ Viz';
-        this._subtitleEl.textContent = 'Live coordination';
+        this._subtitleEl.textContent = 'Browser-based simulation';
         this._startPhaseCycle();
     }
 

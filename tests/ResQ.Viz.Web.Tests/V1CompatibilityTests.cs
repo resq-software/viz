@@ -100,17 +100,17 @@ public partial class V1CompatibilityTests
 
     /// <summary>
     /// The vendor tag survives its move onto the asset descriptor. Scenarios set it and the
-    /// client tints a chassis from it, so losing it regresses visibly with no error.
+    /// client displays it, so losing it regresses with no error.
     /// </summary>
     [Fact]
     public void A_Vendor_Tagged_Drone_Still_Reports_Its_Vendor_In_A_V1_Frame()
     {
         var room = CreateRoom();
-        room.AddDrone("drone-1", SpawnPosition, vendor: "skydio");
+        room.AddDrone("drone-1", SpawnPosition, vendor: "vendor-a");
 
         var frame = new VizFrameBuilder().Build(room.GetSnapshot(), simTime: FrameSimTime);
 
-        frame.Drones.Should().ContainSingle().Which.Vendor.Should().Be("skydio");
+        frame.Drones.Should().ContainSingle().Which.Vendor.Should().Be("vendor-a");
     }
 
     /// <summary>
