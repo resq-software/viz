@@ -69,7 +69,7 @@ export interface AssetView {
   ageSeconds: number | null;
   /** Aggregate remaining power, 0-100, or null when unmetered. */
   powerPercent: number | null;
-  /** Equipment vendor tag, for a subtle chassis tint in multi-agency scenarios. */
+  /** Equipment-maker tag, for display only; it does not change how the asset is drawn. */
   vendor: string | null;
   /** Typed domain extension when the frame carried one. A renderer narrows this
    *  on `type` and may read only its own domain's record. */

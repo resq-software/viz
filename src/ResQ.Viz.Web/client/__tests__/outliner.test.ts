@@ -50,7 +50,7 @@ describe('buildHierarchy', () => {
     it('returns the three kind groups in drone/hazard/detection order', () => {
         const groups = buildHierarchy(frame);
         expect(groups.map(g => g.kind)).toEqual(['drone', 'hazard', 'detection']);
-        expect(groups.map(g => g.title)).toEqual(['Drones', 'Hazards', 'Detections']);
+        expect(groups.map(g => g.title)).toEqual(['Drones', 'Hazards', 'Simulated detections']);
     });
 
     it('projects drones with their status as the secondary tag', () => {

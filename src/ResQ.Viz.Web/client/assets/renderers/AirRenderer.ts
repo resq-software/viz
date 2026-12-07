@@ -80,17 +80,6 @@ const CONTACT_MIN_RADIUS = 6;   // tight blob when sitting on the ground
 const CONTACT_MAX_RADIUS = 16;  // broad, faint blob at altitude
 const CONTACT_MAX_OPACITY = 0.5;
 
-/**
- * Chassis top-plate tint per integrating-agency vendor. Subtle — keeps the
- * silhouette consistent while giving a visible agency signature in
- * multi-agency scenarios. Unmapped/absent vendor falls back to BODY_COLOR.
- */
-const VENDOR_COLORS: Record<string, number> = {
-  skydio: 0x2b3a55, // cool steel-blue
-  autel: 0x5a2a30,  // deep oxblood
-  anzu: 0x2a4a36,   // dark forest
-};
-
 /** Detection range in world metres — matches appsettings DetectionRangeMeters. */
 const DETECTION_RANGE_M = 35;
 
@@ -247,8 +236,7 @@ export class AirRenderer implements IAssetRenderer {
 
   build(view: AssetView, ctx: AssetSceneContext): AssetVisual {
     const statusColor = STATUS_COLORS[view.mode] ?? DEFAULT_COLOR;
-    const bodyColor = view.vendor ? (VENDOR_COLORS[view.vendor] ?? BODY_COLOR) : BODY_COLOR;
-    const built = buildQuadrotor(statusColor, bodyColor);
+    const built = buildQuadrotor(statusColor, BODY_COLOR);
 
     const [x, y, z] = view.position;
     const ground = terrainHeight(x, z);

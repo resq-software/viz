@@ -114,8 +114,8 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
         defaultCameraPreset: 'survey',
         precipitation: { kind: 'ash', intensity: 0.85 },
     },
-    'hurricane-melissa': {
-        key: 'hurricane-melissa',
+    'hurricane-landfall': {
+        key: 'hurricane-landfall',
         terrainPreset: 'coastal',
         sunElevationDeg: 6,
         sunAzimuthDeg: 200,

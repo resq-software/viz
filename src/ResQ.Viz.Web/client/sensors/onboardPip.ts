@@ -125,7 +125,7 @@ export class OnboardPip {
         const show = this._enabled && this._isDroneSelected();
         this._root.hidden = !show;
         this._root.setAttribute('aria-hidden', String(!show));
-        if (show) this._label.textContent = `${pipModeLabel(this._mode)} · ${this._opts.getSelectedId() ?? ''}`;
+        if (show) this._label.textContent = `SIM ${pipModeLabel(this._mode)} · ${this._opts.getSelectedId() ?? ''}`;
     }
 
     /** Draw the onboard view into the canvas corner. Must restore renderer state. */
@@ -250,7 +250,7 @@ export class OnboardPip {
         root.className = 'resq-pip';
         root.hidden = true;
         root.setAttribute('aria-hidden', 'true');
-        root.setAttribute('aria-label', 'Onboard camera');
+        root.setAttribute('aria-label', 'Simulated onboard camera');
 
         const label = document.createElement('div');
         label.className = 'pip-label';

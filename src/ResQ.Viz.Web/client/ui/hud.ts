@@ -92,8 +92,8 @@ export class Hud {
         this._mode = mode;
         this._setCountBranch(this._legacyCountBranch, mode === 'legacy');
         this._setCountBranch(this._assetCountBranch, mode === 'v2');
-        if (mode === 'v2') setAttribute(this._batteryStat, 'title', 'Air asset battery average');
-        if (mode === 'legacy') setAttribute(this._batteryStat, 'title', 'Fleet battery average');
+        if (mode === 'v2') setAttribute(this._batteryStat, 'title', 'Simulated air asset battery average');
+        if (mode === 'legacy') setAttribute(this._batteryStat, 'title', 'Simulated fleet battery average');
         this._renderSelection();
     }
 
@@ -102,7 +102,7 @@ export class Hud {
         switch (state) {
             case 'connected':
                 this._dot.classList.add('connected');
-                this._label.textContent = 'Connected';
+                this._label.textContent = 'Simulation connected';
                 break;
             case 'reconnecting':
                 this._dot.classList.add('reconnecting');

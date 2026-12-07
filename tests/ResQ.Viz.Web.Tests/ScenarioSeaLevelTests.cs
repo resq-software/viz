@@ -29,7 +29,7 @@ namespace ResQ.Viz.Web.Tests;
 /// <summary>A scenario that raises the water must raise it for the simulation, not just the view.</summary>
 /// <remarks>
 /// The client carried its own per-scenario water level and the server never heard about it.
-/// `hurricane-melissa` drew water at 6 m over a server that thought 3 m, and `flood-riverine` drew
+/// `hurricane-landfall` drew water at 6 m over a server that thought 3 m, and `flood-riverine` drew
 /// it at 18 m over a server that thought −3 m — so a vessel spawned in either sat 3 m or 21 m below
 /// the surface it appeared to be floating on.
 /// <para>
@@ -40,7 +40,7 @@ namespace ResQ.Viz.Web.Tests;
 public sealed class ScenarioSeaLevelTests
 {
     [Theory]
-    [InlineData("hurricane-melissa", "coastal", 6.0)]
+    [InlineData("hurricane-landfall", "coastal", 6.0)]
     [InlineData("flood-riverine", "alpine", 18.0)]
     public void A_Scenario_That_Raises_The_Water_Reports_The_Raised_Level(
         string scenario, string preset, double expected)

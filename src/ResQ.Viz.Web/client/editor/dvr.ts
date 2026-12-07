@@ -336,7 +336,7 @@ export class Dvr {
         // Speed reflects whichever clock the controls drive.
         this._el.speed.textContent = `${replaying ? this._playbackSpeed : this._serverSpeed}×`;
         // LIVE pill: solid + active at the edge, outlined "GO LIVE" while replaying.
-        this._el.live.textContent = replaying ? 'GO LIVE' : '● LIVE';
+        this._el.live.textContent = replaying ? 'GO LIVE' : '● SIM';
         this._el.live.classList.toggle('is-live', this._live);
         this._el.live.setAttribute('aria-pressed', String(this._live));
         this._el.scrub.classList.toggle('is-replay', replaying);
@@ -379,7 +379,7 @@ export class Dvr {
         const root = document.createElement('div');
         root.className = 'resq-dvr';
         root.setAttribute('role', 'group');
-        root.setAttribute('aria-label', 'Timeline — live transport and replay');
+        root.setAttribute('aria-label', 'Timeline — simulation transport and replay');
 
         const rec = document.createElement('span');
         rec.className = 'dvr-rec';

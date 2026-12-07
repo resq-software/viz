@@ -300,7 +300,7 @@ function snapshot(over: Partial<VizSnapshotV2> = {}): VizSnapshotV2 {
 // let through. Both air assets are captured level, so the projected attitude is the identity
 // quaternion *exactly* and the whole v1 list can be compared literally rather than approximately.
 
-const AIR_1_DESCRIPTOR = descriptor({ assetId: 'air-1', vendor: 'skydio', model: 'x10' });
+const AIR_1_DESCRIPTOR = descriptor({ assetId: 'air-1', vendor: 'vendor-a', model: 'x10' });
 const AIR_2_DESCRIPTOR = descriptor({ assetId: 'air-2', displayName: 'Air Two' });
 
 const ROVER_DESCRIPTOR = descriptor({
@@ -400,7 +400,7 @@ const EXPECTED_V1_DRONES: readonly DroneState[] = [
     battery: 63.5,
     status: 'flying',
     armed: true,
-    vendor: 'skydio',
+    vendor: 'vendor-a',
   },
   {
     id: 'air-2',
@@ -684,7 +684,7 @@ describe('battery', () => {
 
 describe('vendor', () => {
   it('carries the descriptor vendor onto the drone', () => {
-    expect(projectAssetToDroneState(state(), descriptor({ vendor: 'autel' }))?.vendor).toBe('autel');
+    expect(projectAssetToDroneState(state(), descriptor({ vendor: 'vendor-b' }))?.vendor).toBe('vendor-b');
   });
 
   it('reports an unattributed asset as undefined, the value the v1 type admits', () => {
@@ -767,12 +767,12 @@ describe('projectAssetsToDroneStates — descriptor resolution', () => {
     const drones = projectAssetsToDroneStates(
       [
         descriptor({ assetId: 'air-1', domain: AssetDomain.Ground }),
-        descriptor({ assetId: 'air-1', vendor: 'anzu' }),
+        descriptor({ assetId: 'air-1', vendor: 'vendor-c' }),
       ],
       [AIR_1_STATE],
     );
 
-    expect(drones.map((d) => d.vendor)).toStrictEqual(['anzu']);
+    expect(drones.map((d) => d.vendor)).toStrictEqual(['vendor-c']);
   });
 
   it('ignores a descriptor with no matching state', () => {

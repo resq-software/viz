@@ -246,7 +246,7 @@ public class VizFrameBuilderTests
     [InlineData("wildfire-interface", "fire")]
     [InlineData("flood-response", "flood")]
     [InlineData("urban-collapse", "debris")]
-    [InlineData("hurricane-melissa", "high-wind")]
+    [InlineData("hurricane-landfall", "high-wind")]
     public void Shipped_Presets_Carry_Hazards_Of_Their_Own_Kind(string scenario, string expectedType)
     {
         var frame = new VizFrameBuilder(ShippedConfiguration())

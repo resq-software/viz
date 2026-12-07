@@ -20,10 +20,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover, interactive-widget=resizes-visual">
 
-    <title>ResQ Viz — Real-time 3D coordination for autonomous drone swarms in disaster response.</title>
-    <meta name="description" content="Real-time 3D coordination for autonomous drone swarms. Mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.">
+    <title>ResQ Viz — Browser-based simulation of multi-drone coordination for disaster response.</title>
+    <meta name="description" content="ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.">
     <meta name="author" content="ResQ Systems, Inc.">
-    <meta name="keywords" content="drone visualization,swarm coordination,mesh network,disaster response,search and rescue,real-time telemetry,autonomous drones,kinetic operating system,first responder technology,ResQ">
+    <meta name="keywords" content="drone coordination software,disaster response,public safety,browser-based simulation,ResQ">
     <meta name="category" content="technology">
     <meta name="robots" content="index, follow">
 
@@ -40,15 +40,15 @@
 
     <!-- Open Graph -->
     <meta property="og:title" content="ResQ Viz">
-    <meta property="og:description" content="Real-time 3D coordination for autonomous drone swarms. Mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.">
+    <meta property="og:description" content="ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://viz.resq.software/">
-    <meta property="og:site_name" content="ResQ Tactical OS">
+    <meta property="og:site_name" content="ResQ Systems">
     <meta property="og:locale" content="en_US">
     <meta property="og:image" content="https://viz.resq.software/og-banner.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="ResQ Viz — real-time 3D coordination for autonomous drone swarms">
+    <meta property="og:image:alt" content="ResQ Viz — browser-based multi-drone simulation">
     <meta property="og:image:type" content="image/png">
 
     <!-- Twitter Card -->
@@ -56,7 +56,7 @@
     <meta name="twitter:site" content="@resqsystems_inc">
     <meta name="twitter:creator" content="@resqsystems_inc">
     <meta name="twitter:title" content="ResQ Viz">
-    <meta name="twitter:description" content="Real-time 3D coordination for autonomous drone swarms. Mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.">
+    <meta name="twitter:description" content="ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.">
     <meta name="twitter:image" content="https://viz.resq.software/og-banner.png">
 
     <!-- Icons + PWA manifest -->
@@ -94,7 +94,7 @@
           "@id": "https://viz.resq.software/#site",
           "url": "https://viz.resq.software/",
           "name": "ResQ Viz",
-          "description": "Real-time 3D coordination for autonomous drone swarms. Mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.",
+          "description": "ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.",
           "inLanguage": "en",
           "publisher": { "@id": "https://resq.software/#org" }
         },
@@ -103,12 +103,12 @@
           "@id": "https://viz.resq.software/#app",
           "name": "ResQ Viz",
           "applicationCategory": "SecurityApplication",
-          "applicationSubCategory": "Disaster-response visualization",
+          "applicationSubCategory": "Disaster-response simulation",
           "operatingSystem": "Web (WebGL2)",
           "browserRequirements": "Requires WebGL2",
           "url": "https://viz.resq.software/",
           "image": "https://viz.resq.software/og-banner.png",
-          "description": "Real-time 3D coordination for autonomous drone swarms — mesh topology, hazard fusion, and decentralized consensus when infrastructure fails.",
+          "description": "ResQ Systems builds coordination software to help public-safety agencies manage several drones in one disaster response. What runs today is a browser-based simulation. Aircraft integration and field tests haven't happened yet.",
           "publisher": { "@id": "https://resq.software/#org" }
         }
       ]
@@ -152,7 +152,7 @@
     <!-- Top HUD bar -->
     <header id="hud-top">
         <div class="hud-zone hud-zone-left">
-            <div id="hud-logo">RESQ<span>VIZ</span></div>
+            <div id="hud-logo">RESQ<span>VIZ</span><span class="hud-logo-sim">SIMULATION</span></div>
             <div id="hud-conn" title="Connection status">
                 <span class="conn-dot" id="conn-dot"></span>
                 <span id="conn-label">Connecting…</span>
@@ -189,15 +189,15 @@
                     <span class="hud-stat-label">T+</span>
                     <span class="hud-stat-value" id="sim-time">0.0s</span>
                 </div>
-                <div id="hud-battery-stat" class="hud-stat hud-stat-bat" data-shed="l1" title="Fleet battery average">
+                <div id="hud-battery-stat" class="hud-stat hud-stat-bat" data-shed="l1" title="Simulated fleet battery average">
                     <span class="hud-stat-label">BAT</span>
                     <div id="battery-track"><div id="battery-fill"></div></div>
                     <span class="hud-stat-value" id="battery-pct">--%</span>
                 </div>
-                <!-- Backhaul uplink. Starts UNKNOWN because nothing has been reported
-                     yet; app.ts resolves it per frame. Three states, told apart by
-                     the value text and not by colour alone. -->
-                <div class="hud-stat comms-unknown" id="hud-comms" title="Backhaul uplink not reported by this server">
+                <!-- Simulated link status. Starts UNKNOWN because nothing has been
+                     reported yet; app.ts resolves it per frame. Three states, told
+                     apart by the value text and not by colour alone. -->
+                <div class="hud-stat comms-unknown" id="hud-comms" title="Simulated link: not reported">
                     <span class="hud-stat-label">LINK</span>
                     <span class="hud-stat-value" id="comms-state">UNK</span>
                 </div>
@@ -242,8 +242,8 @@
         </section>
 
         <section id="operator-v2-console" class="operator-branch operator-v2-console" hidden inert aria-hidden="true">
-            <section id="operator-mission" class="operator-card" aria-label="Active mission">
-                <span class="operator-section-kicker">Mission</span>
+            <section id="operator-mission" class="operator-card" aria-label="Simulated mission">
+                <span class="operator-section-kicker">Simulated mission</span>
                 <strong>Waiting for authoritative scenario state</strong>
             </section>
 
@@ -253,7 +253,7 @@
             </div>
 
             <section class="operator-fleet" aria-labelledby="fleet-heading">
-                <h2 id="fleet-heading" class="section-title" tabindex="-1">Fleet</h2>
+                <h2 id="fleet-heading" class="section-title" tabindex="-1">Simulated fleet</h2>
                 <div id="fleet-filter" class="operator-mount"></div>
                 <div id="fleet-roster" class="operator-mount"></div>
             </section>
@@ -297,7 +297,7 @@
             <div class="scn-filters" role="group" aria-label="Filter scenarios">
                 <button class="scn-chip" type="button" data-filter="all"      data-name="All"          aria-pressed="true">All<span class="chip-n">4</span></button>
                 <button class="scn-chip" type="button" data-filter="disaster" data-name="Disaster"     aria-pressed="false">Disaster<span class="chip-n">0</span></button>
-                <button class="scn-chip" type="button" data-filter="multi"    data-name="Multi-domain" aria-pressed="false">Multi<span class="chip-n">0</span></button>
+                <button class="scn-chip" type="button" data-filter="multi"    data-name="Mixed vehicles" aria-pressed="false">Mixed<span class="chip-n">0</span></button>
                 <button class="scn-chip" type="button" data-filter="dev"      data-name="Dev and load" aria-pressed="false">Dev<span class="chip-n">4</span></button>
             </div>
 
@@ -306,31 +306,31 @@
                 <button class="scenario-card" type="button" data-scenario="single" data-group="dev" data-dom="A"
                         aria-pressed="false" aria-keyshortcuts="1"
                         aria-label="Single, 1 asset, air"
-                        title="SINGLE — One drone, the smallest live world">
+                        title="SINGLE — One drone, the smallest simulated world">
                     <span class="sc-name">SINGLE</span><span class="sc-count">1</span>
                     <span class="sc-dom" aria-hidden="true"><span class="sc-d">AIR</span></span>
                     <kbd class="sc-key">1</kbd>
                 </button>
                 <button class="scenario-card" type="button" data-scenario="swarm-5" data-group="dev" data-dom="A"
                         aria-pressed="false" aria-keyshortcuts="2"
-                        aria-label="Swarm 5, 5 assets, air"
-                        title="SWARM 5 — Five-drone formation and mesh drill">
-                    <span class="sc-name">SWARM 5</span><span class="sc-count">5</span>
+                        aria-label="Formation 5, 5 assets, air"
+                        title="FORMATION 5 — Five-drone formation">
+                    <span class="sc-name">FORMATION 5</span><span class="sc-count">5</span>
                     <span class="sc-dom" aria-hidden="true"><span class="sc-d">AIR</span></span>
                     <kbd class="sc-key">2</kbd>
                 </button>
                 <button class="scenario-card" type="button" data-scenario="swarm-20" data-group="dev" data-dom="A"
                         aria-pressed="false" aria-keyshortcuts="3"
-                        aria-label="Swarm 20, 20 assets, air"
-                        title="SWARM 20 — Twenty-drone saturation trial">
-                    <span class="sc-name">SWARM 20</span><span class="sc-count">20</span>
+                        aria-label="Scale 20, 20 assets, air"
+                        title="SCALE 20 — Twenty-drone load test">
+                    <span class="sc-name">SCALE 20</span><span class="sc-count">20</span>
                     <span class="sc-dom" aria-hidden="true"><span class="sc-d">AIR</span></span>
                     <kbd class="sc-key">3</kbd>
                 </button>
                 <button class="scenario-card" type="button" data-scenario="sar" data-group="dev" data-dom="A"
                         aria-pressed="false" aria-keyshortcuts="4"
                         aria-label="Sar sweep, 3 assets, air"
-                        title="SAR SWEEP — Lead, scout and relay in a search box">
+                        title="SAR SWEEP — Three-drone search">
                     <span class="sc-name">SAR SWEEP</span><span class="sc-count">3</span>
                     <span class="sc-dom" aria-hidden="true"><span class="sc-d">AIR</span></span>
                     <kbd class="sc-key">4</kbd>
@@ -653,12 +653,12 @@
   <style>#scene-container,#sidebar,header,#wind-compass,#key-hints,#settings-panel { display: none; }</style>
   <div style="font-family:sans-serif;padding:2rem;color:#fff;background:#0d1117;text-align:center;max-width:640px;margin:0 auto">
     <h1>ResQ Viz — Real-Time Drone Simulation Visualizer</h1>
-    <p>Monitor autonomous drone swarms in 3D. Run search-and-rescue scenarios, issue flight commands, inject faults, and observe real-time telemetry — all from your browser.</p>
+    <p>Run simulated search-and-rescue scenarios with several drones in 3D: issue flight commands, inject faults and watch simulated telemetry, all in your browser.</p>
     <h2>Features</h2>
     <ul style="text-align:left;display:inline-block">
       <li>Real-time 3D visualization with Three.js</li>
-      <li>Swarm scenarios: single drone, 5-drone, 20-drone, and SAR formations</li>
-      <li>Live telemetry: position, velocity, battery, flight status</li>
+      <li>Simulated scenarios: single drone, 5-drone, 20-drone, and SAR formations</li>
+      <li>Simulated telemetry: position, velocity, battery, flight status</li>
       <li>Weather simulation: calm, steady wind, turbulent conditions</li>
       <li>5 terrain presets: alpine, ridgeline, coastal, canyon, dunes</li>
       <li>Flight commands: hover, goto, return-to-launch, land</li>

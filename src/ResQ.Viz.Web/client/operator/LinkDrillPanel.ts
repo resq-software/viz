@@ -263,8 +263,7 @@ export class LinkDrillPanel {
       : !mutationsEnabled && this._state.blockedReason !== null
         ? this._state.blockedReason
         : selected && !cutPermitted
-          ? 'This deployment reports a live control path, so a link may not be cut '
-            + 'through it. Restoring a link is always permitted.'
+          ? 'This link may not be cut here. Restoring a link is always permitted.'
           : '';
     setHidden(this._status, message === '');
     setText(this._status, message);
