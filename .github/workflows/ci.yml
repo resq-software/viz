@@ -44,7 +44,8 @@ jobs:
       contents: read
       security-events: write   # required.yml uploads the zizmor SARIF
       pull-requests: read      # security-scan reads PR metadata for diff scans
-    uses: resq-software/.github/.github/workflows/required.yml@23ce94eabddf963835624451e89baca7ac9db541
+      actions: read            # required.yml's nested codeql/zizmor jobs request it
+    uses: resq-software/.github/.github/workflows/required.yml@df80d139e942121d69697d02d3c0f59604842054  # main
     with:
       lang: dotnet
       dotnet-solution: ResQ.Viz.sln
