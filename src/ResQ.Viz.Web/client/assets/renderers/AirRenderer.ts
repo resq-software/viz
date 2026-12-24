@@ -103,6 +103,7 @@ const _DETECT_RING_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.22,
   side: THREE.DoubleSide,
   depthWrite: false,
+  fog: false,
 });
 const _DETECT_RING_GEO = new THREE.RingGeometry(
   DETECTION_RANGE_M - 0.6,

@@ -273,6 +273,7 @@ describe('AirRenderer motion and ground cues', () => {
       (o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.type === 'RingGeometry',
     ) as THREE.Mesh;
     expect(ring.visible).toBe(false);
+    expect((ring.material as THREE.MeshBasicMaterial).fog).toBe(false);
 
     renderer.applyPresentation(visual, {
       sensorFootprint: true,

@@ -26,6 +26,12 @@ describe('shadow map', () => {
             .toContain('configureShadowMap(this.renderer.shadowMap);');
     });
 
+    // Likewise the render loop: the labels are only drawn by this wrapper.
+    it('is followed by the HUD pass in the render loop', () => {
+        expect(readFileSync(resolve(__dirname, '..', 'scene.ts'), 'utf8'))
+            .toContain('this._hud.frame(() => this._postFx.render());');
+    });
+
     it('is switched by the sun light, so three recompiles the lit materials', () => {
         const fake = { _sun: { castShadow: true } };
         const set = (v: boolean) => Scene.prototype.setShadowsEnabled.call(fake as unknown as Scene, v);

@@ -32,6 +32,7 @@
 
 import * as THREE from 'three';
 
+import { asHudLabel, stackOnNamePlate } from '../../hudLayer';
 import { CoordinateFrame } from '../types';
 import type { StationKeepState, SurfaceDomainState } from '../types';
 
@@ -444,7 +445,9 @@ export class SurfaceOverlays {
     vectorGeo.setDrawRange(0, 0);
     const vectors = new THREE.LineSegments(
       vectorGeo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }),
+      new THREE.LineBasicMaterial({
+        vertexColors: true, transparent: true, opacity: 0.95, fog: false,
+      }),
     );
     vectors.frustumCulled = false;
     this._scene.add(vectors);
@@ -461,6 +464,7 @@ export class SurfaceOverlays {
         transparent: true,
         opacity: 0.4,
         depthWrite: false,
+        fog: false,
       }),
     );
     wake.frustumCulled = false;
@@ -472,6 +476,7 @@ export class SurfaceOverlays {
       transparent: true,
       opacity: 0.75,
       depthWrite: false,
+      fog: false,
     });
     const stationCircle = new THREE.LineLoop(_UNIT_CIRCLE_GEO, stationMat);
     stationCircle.visible = false;
@@ -483,6 +488,7 @@ export class SurfaceOverlays {
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
+      fog: false,
     });
     const shoalCircle = new THREE.LineLoop(_UNIT_CIRCLE_GEO, shoalMat);
     shoalCircle.scale.setScalar(SHOAL_RING_RADIUS_M);
@@ -501,10 +507,12 @@ export class SurfaceOverlays {
     const labelMat = new THREE.SpriteMaterial({
       map: labelTex,
       transparent: true,
-      depthTest: false,
     });
     const label = new THREE.Sprite(labelMat);
     label.scale.set(LABEL_WIDTH_M, LABEL_HEIGHT_M, 1);
+    // A second readout on a hull that already has a name plate at this height.
+    asHudLabel(label);
+    stackOnNamePlate(label);
     this._scene.add(label);
 
     return {

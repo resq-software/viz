@@ -184,6 +184,22 @@ describe('TrackOverlay symbology', () => {
   });
 });
 
+describe('track symbology on screen', () => {
+  it('is unfogged, with its label on the HUD layer and held readable', () => {
+    const scene = new THREE.Scene();
+    const overlay = createTrackOverlay(scene);
+    overlay.update([track()], NOW_MS, null);
+
+    const materials = scene.children.map((o) => (o as THREE.Line).material as THREE.LineBasicMaterial);
+    expect(materials).toHaveLength(3);
+    expect(materials.filter((m) => m.fog !== false)).toEqual([]);
+    const label = scene.children.find((o) => (o as THREE.Sprite).isSprite)!;
+    expect(label.layers.mask).toBe(2);
+    expect(label.userData['screenFloor']).toBeDefined();
+    overlay.dispose();
+  });
+});
+
 describe('track labels', () => {
   it('always shows data age and quality', () => {
     const t = track();

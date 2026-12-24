@@ -3,6 +3,9 @@
 
 import * as THREE from 'three';
 import { getLogger } from './log';
+import {
+    createDetectionMarker, placeDetectionMarker, pulseDetectionMarker,
+} from './detectionMarkers';
 import { onTerrainChange, terrainHeight } from './terrain';
 import type { DroneState, HazardState, DetectionState, MeshState, VizFrame } from './types';
 import { resolveMeshLinkPairs } from './types';
@@ -298,19 +301,8 @@ export class EffectsManager {
     constructor(scene: THREE.Scene) {
         this._scene = scene;
         // Pool: green/gold survivor marker spheres
-        const sphereGeo = new THREE.SphereGeometry(3, 8, 8);
         for (let i = 0; i < 32; i++) {
-            const mat = new THREE.MeshStandardMaterial({
-                color: 0x22ff66,
-                transparent: true,
-                opacity: 0.7,
-                emissive: new THREE.Color(0x22ff66),
-                emissiveIntensity: 1.5,
-            });
-            const m = new THREE.Mesh(sphereGeo, mat);
-            m.visible = false;
-            // A marker, not a thing in the world: kept out of the water mirror.
-            m.userData['overlay'] = true;
+            const m = createDetectionMarker();
             scene.add(m);
             this._detectionPool.push(m);
         }
@@ -336,6 +328,9 @@ export class EffectsManager {
             // which already builds an entry for any key it does not hold — so
             // this is one path, not two.
             this._rebuildHazards();
+
+            // Markers stand on the surface too.
+            for (const entry of this._activeDetections.values()) placeDetectionMarker(entry.mesh);
         });
     }
 
@@ -478,6 +473,7 @@ export class EffectsManager {
             transparent:      true,
             opacity:          0.85,
             depthWrite:       false,
+            fog:              false,
         });
         const points = new THREE.Points(geo, mat);
         this._scene.add(points);
@@ -562,7 +558,7 @@ export class EffectsManager {
 
     private _createTrailLine(): TrailLine {
         const geo = new THREE.BufferGeometry();
-        const mat = new THREE.LineBasicMaterial({ color: 0x58a6ff, transparent: true, opacity: 0.6 });
+        const mat = new THREE.LineBasicMaterial({ color: 0x58a6ff, transparent: true, opacity: 0.6, fog: false });
         const line = new THREE.Line(geo, mat);
         this._scene.add(line);
         return line;
@@ -759,6 +755,7 @@ export class EffectsManager {
             transparent:  true,
             vertexColors: true,   // carries the centre-to-rim alpha ramp
             opacity:      0.3,    // scales the ramp; rim tops out here
+            fog:          false,
             side:         THREE.DoubleSide,
             depthWrite:   false,
         });
@@ -787,6 +784,7 @@ export class EffectsManager {
                 // the one that reads; the interior ring is a distance
                 // reference and stays quiet.
                 opacity:     isBoundary ? 0.9 : 0.32,
+                fog:         false,
                 side:        THREE.DoubleSide,
                 depthWrite:  false,
             });
@@ -810,6 +808,7 @@ export class EffectsManager {
             transparent: true,
             opacity:     0.5,
             depthWrite:  false,
+            fog:         false,
         });
         const crosshair = new THREE.LineSegments(crossGeo, crossMat);
         crosshair.position.set(cx, groundY + _RING_LIFT_M, cz);
@@ -829,10 +828,9 @@ export class EffectsManager {
             if (!this._activeDetections.has(det.id)) {
                 const m = this._grabFromPool();
                 if (!m) continue;
-                // Position at ground level, not drone altitude
-                const x = det.pos?.[0] ?? 0;
-                const z = det.pos?.[2] ?? 0;
-                m.position.set(x, 0.5, z);
+                // On the surface under the survivor, not at drone altitude.
+                m.position.set(det.pos?.[0] ?? 0, 0, det.pos?.[2] ?? 0);
+                placeDetectionMarker(m);
                 m.visible = true;
                 this._activeDetections.set(det.id, { id: det.id, mesh: m });
             }
@@ -850,7 +848,7 @@ export class EffectsManager {
     private _animateDetections(): void {
         const pulse = 1 + 0.15 * Math.sin(this._time * 3);
         for (const entry of this._activeDetections.values()) {
-            entry.mesh.scale.set(pulse, 1, pulse);
+            pulseDetectionMarker(entry.mesh, pulse);
         }
     }
 
@@ -907,6 +905,7 @@ export class EffectsManager {
                 color: MESH_LINK_COLOR,
                 transparent: true,
                 opacity,
+                fog: false,
             });
             const line = new THREE.Line(geo, mat);
             this._scene.add(line);

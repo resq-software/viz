@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { HUD_LAYER, HudLayer } from './hudLayer';
 import { DeferredPostFx } from './postfxDeferred';
 import { UnityCamera } from './cameraControl';
 import { updateWaterSunDirection, installWaterShaderGuard } from './water';
@@ -206,6 +207,7 @@ export class Scene {
     // that is safe despite being the render path. Until it resolves this
     // renders the scene directly through the renderer.
     private _postFx!: DeferredPostFx;
+    private _hud!: HudLayer;
     private _sky!: Sky;
     private _sun!: THREE.DirectionalLight;
     private _pmrem!: THREE.PMREMGenerator;
@@ -269,6 +271,7 @@ export class Scene {
             window.innerWidth,
             window.innerHeight,
         );
+        this._hud = new HudLayer(this.renderer, this.scene, this._camera);
         this._startRenderLoop();
         // Resize storms (window drag-resize, devtools docking) can fire
         // dozens of events per second. Throttle to ~10 Hz — the renderer
@@ -485,7 +488,7 @@ export class Scene {
 
             this._updateShadowFrustum();
             if (suspended) return;
-            this._postFx.render();
+            this._hud.frame(() => this._postFx.render());
             for (const cb of this._postRenderCallbacks) cb();
         };
         requestAnimationFrame(loop);
@@ -545,6 +548,7 @@ export class Scene {
             -((clientY - rect.top)  / rect.height) * 2 + 1,
         );
         const raycaster = new THREE.Raycaster();
+        raycaster.layers.enable(HUD_LAYER); // a label picks its asset
         raycaster.setFromCamera(ndc, this._camera);
         return raycaster.intersectObjects(objects, true);
     }
@@ -720,7 +724,7 @@ export class Scene {
             const geo = new THREE.RingGeometry(1.5, 2.5, 32);
             geo.rotateX(-Math.PI / 2);
             const mat = new THREE.MeshBasicMaterial({
-                color: 0x21D4FD, transparent: true, opacity: 0.8, side: THREE.DoubleSide,
+                color: 0x21D4FD, transparent: true, opacity: 0.8, side: THREE.DoubleSide, fog: false,
             });
             this._markerMesh = new THREE.Mesh(geo, mat);
             this.scene.add(this._markerMesh);

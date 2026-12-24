@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDetectionMarker } from '../detectionMarkers';
 import { gateMirrorRender, isReflectionOverlay } from '../waterMirror';
 import { seaStateForWind, windForWeatherCommand, DEFAULT_WIND_MPS } from '../seaState';
 import { environmentFor } from '../scenarioEnvironments';
@@ -279,7 +280,7 @@ describe('water wiring', () => {
     });
 
     it('keeps survivor detection markers out of the mirror', () => {
-        expect(source('effects.ts')).toContain("m.userData['overlay'] = true;");
+        expect(isReflectionOverlay(createDetectionMarker())).toBe(true);
     });
 
     it('gives the storm scenario a rougher sea than the default', () => {

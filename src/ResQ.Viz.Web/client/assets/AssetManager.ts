@@ -30,6 +30,7 @@
 
 import * as THREE from 'three';
 
+import { asHudLabel, NAME_PLATE } from '../hudLayer';
 import { getLogger } from '../log';
 import { prefersReducedMotion } from '../reducedMotion';
 import type { Quat } from '../types';
@@ -104,7 +105,7 @@ const FRESHNESS_RING_DROP_M = 0.6;
 /** Label sprite size in world metres. Constant across domains so a fleet of
  *  mixed assets reads as one list rather than a set of competing name plates. */
 const LABEL_WIDTH_M = 18;
-const LABEL_HEIGHT_M = 3.4;
+const LABEL_HEIGHT_M = NAME_PLATE.sizeM;
 const LABEL_CANVAS_W = 512;
 const LABEL_CANVAS_H = 96;
 
@@ -800,6 +801,7 @@ function buildRings(visual: AssetVisual): {
     transparent: true,
     opacity: SELECTED_RING_OPACITY,
     side: THREE.DoubleSide,
+    fog: false,
   });
   const ring = new THREE.Mesh(ringGeo, ringMat);
   ring.rotation.x = -Math.PI / 2;
@@ -813,6 +815,7 @@ function buildRings(visual: AssetVisual): {
     transparent: true,
     opacity: FRESHNESS_BASE_OPACITY,
     side: THREE.DoubleSide,
+    fog: false,
     depthWrite: false,
   });
   const freshRing = new THREE.Mesh(ringGeo, freshMat);
@@ -845,10 +848,10 @@ function buildLabel(visual: AssetVisual, visible: boolean): {
   const labelMat = new THREE.SpriteMaterial({
     map: labelTex,
     transparent: true,
-    depthTest: false,
   });
   const label = new THREE.Sprite(labelMat);
   label.scale.set(LABEL_WIDTH_M, LABEL_HEIGHT_M, 1);
+  asHudLabel(label, NAME_PLATE.minPx);
   label.position.y = visual.labelOffsetM;
   label.visible = visible;
 
