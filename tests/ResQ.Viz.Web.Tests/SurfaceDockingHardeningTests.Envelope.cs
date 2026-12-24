@@ -69,13 +69,17 @@ public sealed partial class SurfaceDockingHardeningTests
         { 270.0, 0.0, 0.5, BeamWindMps }, { 90.0, 0.0, 0.5, BeamWindMps },
     };
 
-    /// <summary>The first cell beyond the edge in each cross-set direction, and the reason it must be refused for.</summary>
+    /// <summary>The first cell beyond the edge in each cross-set direction, and the reason a commanded heading must be refused for.</summary>
     /// <remarks>
     /// On the beam, and in the wind, the set is beyond what a crab inside the terminal heading
     /// tolerance can stand against by a clear margin, and the approach is abandoned by name at the
     /// corridor gate. On the quarters at 0.75 m/s it is beyond the steady bound by only 0.03 m/s,
     /// inside the allowance for the sideslip a turn leaves behind, so the check lets it fly and it
     /// is carried out of the corridor in the final stage: still by name, never by timing out.
+    /// <para>
+    /// Commanded along the approach bearing, which is the plan an uncommanded dock used to get:
+    /// without a commanded heading these cells are now turned head-to-stream, and moor.
+    /// </para>
     /// </remarks>
     public static TheoryData<double, double, double, DockingAbortReason> BeyondTheEdge => new()
     {
@@ -118,7 +122,8 @@ public sealed partial class SurfaceDockingHardeningTests
     public void Beyond_The_Edge_The_Approach_Fails_By_Name(
         double bearingDeg, double currentEastMps, double windEastMps, DockingAbortReason expected)
     {
-        var run = FlyEnvelopeCell(bearingDeg, 0.0, currentEastMps, windEastMps);
+        var run = FlyEnvelopeCell(
+            bearingDeg, 0.0, currentEastMps, windEastMps, headingRad: bearingDeg * Math.PI / 180.0);
 
         run.Moored.Should().BeFalse();
         run.Abort.Should().Contain(Docking.ReasonCode(expected));
@@ -128,6 +133,51 @@ public sealed partial class SurfaceDockingHardeningTests
             run.RangeAtEndM.Should().BeGreaterThan(
                 DockingPlan.FinalLengths * Hull.LengthM, "named at the corridor gate, before the final stage");
         }
+    }
+
+    /// <summary>With no commanded heading the cells beyond the edge are turned head-to-stream, and moor.</summary>
+    /// <remarks>
+    /// The rows of <see cref="BeyondTheEdge"/>, then the strongest beam and quarter sets of the
+    /// grid from both starting headings, and a fair set past the astern limit, which is reached
+    /// by going round the berth.
+    /// </remarks>
+    /// <param name="bearingDeg">Bearing of the berth from the vessel; the set always runs east.</param>
+    /// <param name="startOffsetDeg">How far the vessel starts turned off the berth, in degrees.</param>
+    /// <param name="currentEastMps">Surface current, in metres per second.</param>
+    /// <param name="windEastMps">Wind, in metres per second.</param>
+    [Theory]
+    [InlineData(0.0, 0.0, 0.5, 0.0)]
+    [InlineData(180.0, 0.0, 0.5, 0.0)]
+    [InlineData(0.0, 0.0, 0.0, BeamWindMps)]
+    [InlineData(315.0, 0.0, 0.5, BeamWindMps)]
+    [InlineData(45.0, 0.0, 0.5, BeamWindMps)]
+    [InlineData(315.0, 0.0, 0.75, 0.0)]
+    [InlineData(45.0, 0.0, 0.75, 0.0)]
+    [InlineData(0.0, 0.0, 2.0, 0.0)]
+    [InlineData(180.0, 90.0, 2.0, 0.0)]
+    [InlineData(225.0, 0.0, 2.0, 0.0)]
+    [InlineData(135.0, 90.0, 2.0, 0.0)]
+    [InlineData(0.0, 90.0, 0.5, 0.0)]
+    [InlineData(315.0, 90.0, 0.75, 0.0)]
+    [InlineData(90.0, 0.0, 3.0, 0.0)]
+    public void Head_To_Stream_The_Cells_Beyond_The_Edge_Moor(
+        double bearingDeg, double startOffsetDeg, double currentEastMps, double windEastMps)
+    {
+        double terminalSpeedMps = DockingPlan.For(Hull, Vector3.Zero, Vector3.UnitX).TerminalSpeedMps;
+
+        var run = FlyEnvelopeCell(bearingDeg, startOffsetDeg, currentEastMps, windEastMps);
+
+        run.Moored.Should().BeTrue($"the berth is turned into the stream ({run.Abort})");
+        run.GroundSpeedAtEndMps.Should().BeLessThanOrEqualTo(terminalSpeedMps + PublishedSpeedResolutionMps);
+    }
+
+    /// <summary>A heading that is not a number is no commanded heading.</summary>
+    [Fact]
+    public void A_Heading_That_Is_Not_A_Number_Leaves_The_Plan_Free_To_Turn_The_Berth()
+    {
+        var run = FlyEnvelopeCell(0.0, 0.0, 0.5, 0.0, headingRad: double.NaN);
+
+        run.Moored.Should().BeTrue($"the berth is turned into the stream ({run.Abort})");
     }
 
     // ─── Beside a bank ──────────────────────────────────────────────────────
@@ -172,16 +222,22 @@ public sealed partial class SurfaceDockingHardeningTests
     /// <param name="startOffsetDeg">Starting heading off the bearing, in degrees.</param>
     /// <param name="currentEastMps">East-setting current, in metres per second.</param>
     /// <param name="windEastMps">East-blowing wind, in metres per second.</param>
+    /// <param name="headingRad">Commanded berth heading, or null to command none.</param>
     /// <returns>What the approach did.</returns>
     private static EnvelopeRun FlyEnvelopeCell(
-        double bearingDeg, double startOffsetDeg, double currentEastMps, double windEastMps)
+        double bearingDeg,
+        double startOffsetDeg,
+        double currentEastMps,
+        double windEastMps,
+        double? headingRad = null)
     {
         double bearingRad = bearingDeg * Math.PI / 180.0;
         var berth = new Vector3(
             (float)(SetApproachRangeM * Math.Sin(bearingRad)), 0f, (float)(-SetApproachRangeM * Math.Cos(bearingRad)));
         var rig = new VesselRig(
             new Sea(currentEastMps, windEastMps), bearingRad + (startOffsetDeg * Math.PI / 180.0), Vector3.Zero);
-        rig.Asset.Apply(Command(AssetCommandKind.Dock, berth)).IsAccepted.Should().BeTrue();
+        rig.Asset.Apply(Command(AssetCommandKind.Dock, berth) with { HeadingRad = headingRad })
+            .IsAccepted.Should().BeTrue();
 
         var previous = rig.Asset.PositionEus;
         double speed = double.NaN;

@@ -513,7 +513,12 @@ public sealed partial class SurfaceAsset
                     Docking.StartedCode,
                     AssetEventSeverity.Info,
                     "Berthing approach begun; staged speed limits and the approach corridor are "
-                    + "in force.");
+                    + "in force."
+                    + (_navigator.Berth?.Route is null
+                        ? string.Empty
+                        : " Current and wind are too strong to berth reliably on the direct heading, "
+                            + "so the berth is turned head-to-stream and reached by way of a "
+                            + "stand-by point down-drift of it."));
                 return;
 
             case DockingPhase.Moored:
