@@ -1,0 +1,23 @@
+# Copyright 2026 ResQ Systems, Inc.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Gitleaks configuration: the built-in rules, plus one exception for storage and
+# cache key names that the generic-api-key rule mistakes for credentials.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Versioned cache and local-storage key names in the web client"
+  condition = "AND"
+  regexTarget = "secret"
+  regexes = [
+    '''^biome-[a-z]+-v[0-9]+$''',
+    '''^resq-viz-hints-visible-v[0-9]+$''',
+  ]
+  paths = [
+    '''^src/ResQ\.Viz\.Web/client/(app|terrainPresets)\.ts$''',
+  ]
