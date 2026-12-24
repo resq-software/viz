@@ -219,6 +219,8 @@ public sealed partial class SurfaceDockingHardeningTests
             steadyBeamLimitMps, "the gusts have to take the instantaneous set past the limit for the case to bite");
         log.Should().NotContain(e => e.Code == Docking.AbortedCode);
         log.Should().ContainSingle(e => e.Code == Docking.MooredCode);
+        log.Should().ContainSingle(e => e.Code == Docking.StartedCode)
+            .Which.Message.Should().NotContain("head-to-stream", "the drift as commanded is within the hull's authority");
         speedMps.Should().BeLessThanOrEqualTo(plan.TerminalSpeedMps + PublishedSpeedResolutionMps);
     }
 
