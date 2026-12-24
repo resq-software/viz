@@ -40,7 +40,7 @@ class SolidGtaoPass extends GTAOPass {
  * Cinematic color grade — the final display-space pass (runs AFTER OutputPass,
  * so it operates on tone-mapped, sRGB-encoded colour, which is the correct space
  * for a filmic grade). Gives the whole scene a somber, weighty, "real place"
- * feel instead of flat game render: gentle contrast, mild desaturation, a
+ * feel instead of flat game render: gentle contrast, a
  * cool-shadow / warm-highlight split tone, a soft vignette, and fine animated
  * film grain. All tunable; keep it subtle so it enhances rather than distorts.
  */
@@ -49,9 +49,9 @@ const _GradeShader = {
         tDiffuse:      { value: null as THREE.Texture | null },
         uTime:         { value: 0 },
         uEnabled:      { value: 1 },
-        uContrast:     { value: 1.065 },
-        uSaturation:   { value: 0.92 },
-        uShadowTint:   { value: new THREE.Color(0.015, 0.028, 0.052) }, // cool haze in shadows
+        uContrast:     { value: 1.1 },
+        uSaturation:   { value: 1.0 },
+        uShadowTint:   { value: new THREE.Color(0.008, 0.012, 0.022) }, // cool haze in shadows
         uHighlightTint:{ value: new THREE.Color(0.045, 0.028, 0.010) }, // warm sun in highlights
         uLift:         { value: 0.012 },   // atmospheric shadow lift
         uVignette:     { value: 0.34 },

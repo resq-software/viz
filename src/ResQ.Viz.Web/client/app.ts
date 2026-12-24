@@ -2566,8 +2566,7 @@ document.addEventListener('resq:scenario-start', (e) => {
     if (!name) return;
     applyScenarioEnvironment({
         applyScene: (env) => {
-            viz.applyEnvironment(env);
-            viz.setSkyProfile(skyProfileFor(env));
+            viz.applyEnvironment(env, skyProfileFor(env));
             setWaterWind(env.windMps ?? DEFAULT_WIND_MPS, 'scenario');
             _applyPrecipitation(env.precipitation ?? null);
         },

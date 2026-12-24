@@ -314,10 +314,10 @@ export function buildWaterMesh(opts: {
         // Shared canonical sun so the water's specular glint lands where the
         // visible Sky sun and terrain shadows say it should (see ./lighting).
         // Use the canonical direction, not a recomputed default: scene.ts may
-        // already have applied a scenario sun via setSunPosition, and a
+        // already have applied a scenario sun via applyEnvironment, and a
         // preset switch rebuilds this mesh. Recomputing the default here made
         // the glint disagree with the Sky and the shadows until the next
-        // setSunPosition. Cloned so the addon cannot alias the module vector.
+        // applyEnvironment. Cloned so the addon cannot alias the module vector.
         sunDirection:    _sunDir.clone(),
         sunColor:        SUN_COLOR,
         // Caller override kept from main; default is the WIP's deep teal.
@@ -496,7 +496,7 @@ export function updateWaterSunDirection(sunDir: THREE.Vector3): void {
         // _applyFallbackMaterial has swapped in a MeshStandardMaterial there is
         // no `.uniforms` to index, and indexing `undefined` is a TypeError —
         // thrown here, but out of whichever caller moved the sun. Scene's
-        // setSunPosition has no reason to know water can be in a fallback
+        // applyEnvironment has no reason to know water can be in a fallback
         // state, so the guard belongs on this side of the call.
         const u = _instance.material.uniforms?.['sunDirection'];
         if (u) {

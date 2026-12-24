@@ -3,13 +3,14 @@
 
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { DeferredPostFx } from './postfxDeferred';
 import { UnityCamera } from './cameraControl';
 import { updateWaterSunDirection, installWaterShaderGuard } from './water';
 import { getLogger } from './log';
 import { sceneRenderingSuspended } from './sceneRendering';
 import { qualityTier } from './qualityTier';
+import { bakeEnvProbe } from './envProbe';
+import type { SkyProfile } from './scenarioEnvironments';
 import {
     DEFAULT_SUN_AZIMUTH_DEG,
     DEFAULT_SUN_ELEVATION_DEG,
@@ -50,9 +51,9 @@ const MAX_SHADOW_DISTANCE_M = 3400;
 
 /**
  * Base intensity of the directional sun at `sunIntensity = 1.0`. Atmospheric
- * classes scale this — see {@link Scene.setSkyProfile}.
+ * classes scale this — see {@link Scene.applyEnvironment}.
  */
-const BASE_SUN_INTENSITY = 1.8;
+const BASE_SUN_INTENSITY = 2.0;
 
 const log = getLogger('scene');
 
@@ -279,7 +280,7 @@ export class Scene {
         // Spherical → cartesian using the Sky addon's convention. The maths
         // lives in ./lighting so it is unit-testable without a WebGL context;
         // one computation feeds every sun-dependent system. See
-        // {@link setSunPosition}.
+        // {@link applyEnvironment}.
         sunDirection(this._sunElevDeg, this._sunAzimuthDeg, this._sunDir);
     }
 
@@ -384,113 +385,37 @@ export class Scene {
         const sun = sunDirection(this._sunElevDeg, this._sunAzimuthDeg);
         uniforms['sunPosition']!.value.copy(sun);
 
-        // Image-based lighting probe. Rendered from RoomEnvironment (a neutral
-        // studio box), NOT from the Sky mesh: running the PMREM pass over the
-        // procedural Sky shader corrupts GL state on software-GL stacks and
-        // leaves the live sky rendering solid black. RoomEnvironment gives every
-        // PBR surface (terrain, rock, buildings, drones, water) soft specular
-        // fill and works everywhere. The sky's *colour* still reaches the scene
-        // through the retuned hemisphere + ambient fill in _initLights.
+        // Image-based lighting probe, baked from the sky just configured so the
+        // empty world is lit the same way a scenario is. See ./envProbe.
         this._pmrem = new THREE.PMREMGenerator(this.renderer);
-        this._pmrem.compileEquirectangularShader();
-        const envRT = this._pmrem.fromScene(new RoomEnvironment());
-        this.scene.environment = envRT.texture;
+        this._bakeEnv();
         // Scale the probe's contribution so it fills shadows without flattening
-        // the directional sun's contrast (default 1.0 washed everything out).
-        this.scene.environmentIntensity = 0.55;
+        // the directional sun's contrast. A sky is far brighter than the sun it
+        // is paired with here, so this sits well under 1.0.
+        this.scene.environmentIntensity = 0.3;
 
         // Sky mesh handles background — ensure no solid color overwrites it
         this.scene.background = null;
     }
 
-    /**
-     * Re-bake the PBR environment map from the current Sky state. The Sky mesh
-     * is temporarily reparented into a throwaway scene because
-     * `PMREMGenerator.fromScene` captures a whole scene — we want only the
-     * atmosphere reflected in surfaces, not terrain/drones/helpers.
-     */
-    private _bakeEnvFromSky(): void {
-        const envScene = new THREE.Scene();
-        envScene.add(this._sky);            // detaches from the main scene
-        let baked: THREE.WebGLRenderTarget;
-        try {
-            // Pass explicit far=50000 — the Sky mesh is scaled 40000 and the
-            // default fromScene far plane is 100, which clipped the entire dome
-            // and made the baked env map black. (sigma=0 keeps default blur.)
-            baked = this._pmrem.fromScene(envScene, 0, 0.1, 50000);
-        } finally {
-            // `fromScene` compiles shaders and allocates render targets, so it
-            // can throw on a lost context or an allocation failure. Without the
-            // finally the Sky stays parented to the throwaway scene and is gone
-            // for the rest of the session — background is null, so the user sees
-            // the clear colour, and every later setSunPosition repeats it with
-            // no path to recovery.
-            this.scene.add(this._sky);      // re-attach to the main scene
-        }
+    /** Re-bake the PBR environment map from the current Sky state. */
+    private _bakeEnv(): void {
+        const baked = bakeEnvProbe(this.renderer, this._pmrem, this._sky);
         // Swap only once the replacement exists. Disposing first also disposed
-        // the texture that `scene.environment` still pointed at, so a throw
-        // above left the scene referencing freed GPU memory.
+        // the texture `scene.environment` still pointed at, so a throwing bake
+        // left the scene referencing freed GPU memory.
         this._envRT?.dispose();
         this._envRT = baked;
         this.scene.environment = baked.texture;
-        this._warnIfEnvBlack();
-    }
-
-    /**
-     * Fail loudly when the PBR environment probe bakes to black.
-     *
-     * A black env map is indistinguishable by eye from a lighting regression —
-     * every PBR surface just goes flat and dark — so it must be detected, not
-     * observed. The usual cause is `PMREMGenerator` defaulting to
-     * `HalfFloatType` on stacks whose `OES_texture_half_float_linear` support is
-     * unreliable (SwiftShader, i.e. every headless screenshot). If this fires,
-     * force `FloatType` or gate the bake behind a flag — do not "fix" the
-     * lighting.
-     */
-    private _warnIfEnvBlack(): void {
-        const rt = this._envRT;
-        if (!rt) return;
-        try {
-            const w = Math.min(8, rt.width);
-            const h = Math.min(8, rt.height);
-            const n = w * h * 4;
-            const type = rt.texture.type;
-            const buf =
-                type === THREE.UnsignedByteType ? new Uint8Array(n)   :
-                type === THREE.FloatType        ? new Float32Array(n) :
-                                                  new Uint16Array(n);
-            this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
-            // Half-float 0.0 is all-zero bits, so a plain magnitude scan is a
-            // valid nonzero-luminance test for every buffer type above. Report
-            // the peak rather than returning on first hit: "no warning" is only
-            // evidence the check ran, whereas a number is evidence the probe is
-            // actually lit. Screenshot verification depends on this distinction.
-            let peak = 0;
-            for (let i = 0; i < n; i += 4) {
-                const m = Math.max(buf[i] ?? 0, buf[i + 1] ?? 0, buf[i + 2] ?? 0);
-                if (m > peak) peak = m;
-            }
-            if (peak > 0) {
-                log.info('env probe lit', { peakChannel: peak, textureType: type, samples: n / 4 });
-                return;
-            }
-            log.warn(
-                'environment probe baked black — PBR surfaces will render unlit. ' +
-                'Likely half-float render-target support, not a lighting bug.',
-                { textureType: type, renderer: this.renderer.getContext().getParameter(0x1F01) },
-            );
-        } catch (err) {
-            log.debug('env probe readback unavailable', { err });
-        }
     }
 
     private _initLights(): void {
         // FILL now comes mostly from the environment IBL probe
         // (scene.environment) set in _initSky, so the heavy flat fill ambient —
         // the main cause of the washed-out, contrast-free look — is cut right
-        // back. A whisker of cool ambient just keeps deep shadows off pure
+        // back. A whisker of neutral ambient just keeps deep shadows off pure
         // black; the env probe + hemisphere do the real shadow fill.
-        const ambient = new THREE.AmbientLight(0x5b6a7a, 0.22);
+        const ambient = new THREE.AmbientLight(0x6c6b6a, 0.22);
         this.scene.add(ambient);
 
         const sun = new THREE.DirectionalLight(0xfff8e7, BASE_SUN_INTENSITY);
@@ -511,10 +436,9 @@ export class Scene {
         this.scene.add(sun.target);
 
         // Sky/ground hemisphere adds a directional tint to the fill the IBL
-        // probe can't (cool sky-blue from above, warm earth bounce from below).
-        // Trimmed well down so it complements rather than competes with the
-        // env probe.
-        const hemi = new THREE.HemisphereLight(0x8fb2d8, 0x4a4030, 0.45);
+        // probe can't (pale sky from above, warm earth bounce from below). Close
+        // to neutral on purpose: the sky probe already brings the blue.
+        const hemi = new THREE.HemisphereLight(0xc2c8cc, 0x4a4030, 0.6);
         this.scene.add(hemi);
     }
 
@@ -713,11 +637,11 @@ export class Scene {
     }
 
     /**
-     * Reposition the sun (degrees: elevation above horizon, azimuth around Y).
-     * Updates the Sky, the directional light, the water glint, and re-bakes the
-     * environment map in one shot so every lighting cue stays coherent.
+     * Reposition the sun (degrees: elevation above horizon, azimuth around Y):
+     * the Sky, the directional light and the water glint. The environment probe
+     * is the caller's to re-bake.
      */
-    setSunPosition(elevationDeg: number, azimuthDeg: number): void {
+    private _placeSun(elevationDeg: number, azimuthDeg: number): void {
         this._sunElevDeg    = elevationDeg;
         this._sunAzimuthDeg = azimuthDeg;
         this._computeSunDir();
@@ -726,7 +650,6 @@ export class Scene {
         // Light distance and therefore the depth range both moved; re-derive the
         // frustum at the current rung rather than only updating the projection.
         this._applyShadowExtent(this._shadowExtent || shadowExtentFor(0));
-        this._bakeEnvFromSky();
     }
 
     /**
@@ -741,7 +664,7 @@ export class Scene {
     /**
      * Apply every Scene-owned facet of an environment in one call.
      *
-     * This is the INNER seam. It owns only what `Scene` owns — sun, fog,
+     * This is the INNER seam. It owns only what `Scene` owns — sun, sky, fog,
      * exposure — and deliberately knows nothing about terrain presets, water
      * level, or camera framing. The OUTER orchestrator,
      * `applyScenarioEnvironment` in ./scenarioEnvironments, wraps this and adds
@@ -749,35 +672,25 @@ export class Scene {
      * had both called `applyEnvironment`, which would have let a Scene-level
      * and a scenario-level function drift apart under one identifier.
      *
-     * Ordering matters. Sun goes first because `setSunPosition` re-bakes the
-     * environment probe, and the fog colour is chosen to match the sky horizon
-     * that bake produces.
+     * `sky` is the atmospheric class: Sky shader parameters plus a direct-sun
+     * multiplier. `mieG` is the load-bearing one at low sun. The Preetham sky
+     * keeps a hard sun disc at any turbidity, so a 6° hurricane reads as a
+     * sunset unless the aureole is spread wide — and "looks like a sunset" is a
+     * scenario-distinctness failure, not a cosmetic one.
+     *
+     * The environment probe is baked once, after the sun and the sky are both
+     * in place, because it is derived from the two together.
      */
-    applyEnvironment(env: SceneEnvironment): void {
-        this.setSunPosition(env.sunElevationDeg, env.sunAzimuthDeg);
+    applyEnvironment(env: SceneEnvironment, sky: SkyProfile): void {
+        this._placeSun(env.sunElevationDeg, env.sunAzimuthDeg);
+        const u = this._sky.material.uniforms;
+        u['turbidity']!.value       = sky.turbidity;
+        u['rayleigh']!.value        = sky.rayleigh;
+        u['mieDirectionalG']!.value = sky.mieG;
+        this._sun.intensity = BASE_SUN_INTENSITY * sky.sunIntensity;
+        this._bakeEnv();
         this.setAtmosphere(env.fogColor, env.fogDensity);
         this.setToneMappingExposure(env.toneMappingExposure);
-    }
-
-    /**
-     * Atmospheric class: Sky shader parameters plus a direct-sun multiplier.
-     *
-     * `mieG` is the load-bearing one at low sun. The Preetham sky keeps a hard
-     * sun disc at any turbidity, so a 6° hurricane reads as a sunset unless the
-     * aureole is spread wide — and "looks like a sunset" is a scenario-
-     * distinctness failure, not a cosmetic one.
-     *
-     * Re-bakes the environment probe because the sky it is derived from changed.
-     */
-    setSkyProfile(p: {
-        turbidity: number; rayleigh: number; mieG: number; sunIntensity: number;
-    }): void {
-        const u = this._sky.material.uniforms;
-        u['turbidity']!.value       = p.turbidity;
-        u['rayleigh']!.value        = p.rayleigh;
-        u['mieDirectionalG']!.value = p.mieG;
-        this._sun.intensity = BASE_SUN_INTENSITY * p.sunIntensity;
-        this._bakeEnvFromSky();
     }
 
     getTerrainIntersection(clientX: number, clientY: number, groundMesh?: THREE.Mesh | null): THREE.Vector3 | null {

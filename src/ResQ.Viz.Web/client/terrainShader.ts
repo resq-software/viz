@@ -334,6 +334,17 @@ const GLSL_FRAG_CLOUD_APPLY = `
     diffuseColor.rgb *= _cloudShadow(vTerrainWorld.xz);
 `;
 
+// Ground takes this share of the sky probe's light. The probe is all sky, and
+// at the strength that suits vehicles it outweighs the sun on flat ground,
+// washing every biome to blue-grey. A material's `envMapIntensity` cannot say
+// this: with `scene.environment` three overrides it with the scene's value.
+const GLSL_FRAG_IBL_SHARE = `
+#ifdef USE_ENVMAP
+    iblIrradiance *= 0.5;
+    radiance *= 0.5;
+#endif
+`;
+
 /** The parts of a `WebGLProgramParametersWithUniforms` this module rewrites. */
 export interface PatchableShader {
     vertexShader: string;
@@ -384,6 +395,10 @@ export function patchTerrainShader(shader: PatchableShader, glslBiome: string): 
         if (uUsePbrTiles) {
             roughnessFactor = _pbrRoughness(vTerrainWorld, vWorldNormal, uTileScale);
         }`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_maps>',
+        `#include <lights_fragment_maps>\n${GLSL_FRAG_IBL_SHARE}`,
     );
     // Perturb the shading normal from the tier normal maps when
     // PBR is active. `normal` is set by the default normal chunk;

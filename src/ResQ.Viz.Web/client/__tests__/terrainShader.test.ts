@@ -49,6 +49,16 @@ function compile(preset: PresetKey): Compiled {
 const KEYS = Object.keys(PRESETS) as PresetKey[];
 
 describe.each(KEYS)('terrain material, %s preset', (preset) => {
+    it('dims the sky probe on the ground, after three has gathered it', () => {
+        const { fragmentShader } = compile(preset);
+        const gathered = fragmentShader.indexOf('#include <lights_fragment_maps>');
+        const applied = fragmentShader.indexOf('#include <lights_fragment_end>');
+        const between = fragmentShader.slice(gathered, applied);
+        expect(gathered).toBeGreaterThan(-1);
+        expect(between).toMatch(/iblIrradiance \*= 0\.5;/);
+        expect(between).toMatch(/\sradiance \*= 0\.5;/);
+    });
+
     it('applies every rewrite, so a changed three chunk cannot drop one', () => {
         const { vertexShader, fragmentShader } = compile(preset);
         expect(vertexShader).toContain('vWorldNormal = normalize(');

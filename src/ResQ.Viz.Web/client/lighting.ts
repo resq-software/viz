@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Pure math extracted from `scene.ts` so the sun and its shadow frustum can be
-// unit-tested without standing up a WebGL renderer. `Scene.setSunPosition`
+// unit-tested without standing up a WebGL renderer. `Scene.applyEnvironment`
 // keeps the wiring (Sky uniform, DirectionalLight, water glint, env re-bake);
 // everything it needs to *compute* lives here.
 //

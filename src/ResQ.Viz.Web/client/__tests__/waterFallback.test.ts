@@ -86,7 +86,7 @@ describe('water reflection fallback', () => {
 
         // Reads `material.uniforms['sunDirection']`. On a MeshStandardMaterial
         // `uniforms` is undefined, so indexing it is a TypeError — thrown from
-        // Scene.setSunPosition, which has nothing to do with water and no
+        // Scene.applyEnvironment, which has nothing to do with water and no
         // reason to guard against it.
         expect(() => water.updateWaterSunDirection(new THREE.Vector3(0, 1, 0)))
             .not.toThrow();
