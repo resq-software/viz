@@ -40,6 +40,8 @@ describe('detectTier', () => {
 
     it('is cheaper on every axis when low', () => {
         expect(LOW_TIER.msaaSamples).toBe(0);
+        expect(LOW_TIER.farAlbedo).toBe(false);
+        expect(HIGH_TIER.farAlbedo).toBe(true);
         expect(LOW_TIER.ssaoDefault).toBe(false);
         expect(LOW_TIER.mirrorSize).toBe(256);
         expect(LOW_TIER.maxPixelRatio).toBe(1.5);

@@ -4,7 +4,7 @@
 // Two tiers. `high` is the desktop renderer. `low` is for phones and very
 // low-memory devices, and gives up the costs that do not help an operator read
 // the picture: MSAA, ambient occlusion, mirror resolution, pixel density and
-// shadow-map texels.
+// shadow-map texels, and the terrain's second albedo scale.
 //
 // The signals, and why these:
 //   • A coarse primary pointer AND a screen short side of 600 CSS px or less is
@@ -31,18 +31,20 @@ export interface QualityTier {
     readonly maxPixelRatio: number;
     /** Edge length of the sun's shadow map, texels. */
     readonly shadowMapSize: number;
+    /** Whether the terrain samples a second albedo scale to hide tiling. */
+    readonly farAlbedo: boolean;
 }
 
 /** Desktop renderer. */
 export const HIGH_TIER: QualityTier = {
     name: 'high', msaaSamples: 4, ssaoDefault: true,
-    mirrorSize: 512, maxPixelRatio: 2, shadowMapSize: 4096,
+    mirrorSize: 512, maxPixelRatio: 2, shadowMapSize: 4096, farAlbedo: true,
 };
 
 /** Phone and low-memory renderer. */
 export const LOW_TIER: QualityTier = {
     name: 'low', msaaSamples: 0, ssaoDefault: false,
-    mirrorSize: 256, maxPixelRatio: 1.5, shadowMapSize: 2048,
+    mirrorSize: 256, maxPixelRatio: 1.5, shadowMapSize: 2048, farAlbedo: false,
 };
 
 /** What the tier is decided from. */

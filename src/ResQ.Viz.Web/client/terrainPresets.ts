@@ -384,6 +384,8 @@ const _CANYON_BIOME = `
         vec3 cliffColor = vec3(0.385, 0.228, 0.118);
         cliffColor = mix(cliffColor * 0.82, cliffColor * 1.15, strata);
         biome  = mix(biome, cliffColor, rocky);
+        // Carried past the tile tint, which keeps only hue.
+        _bandShade = mix(1.0, mix(0.82, 1.15, strata), rocky);
     }
 
     // Canyon depth shading
