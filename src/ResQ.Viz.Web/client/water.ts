@@ -11,6 +11,7 @@ import { getLogger } from './log';
 import { prefersReducedMotion } from './reducedMotion';
 import { DEFAULT_WIND_MPS, seaStateForWind, type SeaState } from './seaState';
 import { gateMirrorRender } from './waterMirror';
+import { qualityTier } from './qualityTier';
 
 const log = getLogger('water');
 
@@ -53,9 +54,8 @@ let _shaderFailed = false;
 let _fallbackApplied = false;
 let _fallbackColor = 0x0e2a3d;
 
-/** Default edge length of the square mirror render target, pixels. */
-const MIRROR_SIZE = 512;
-let _mirrorSize = MIRROR_SIZE;
+// Mirror target edge length, pixels. Null until someone overrides the tier's.
+let _mirrorSize: number | null = null;
 
 // Kept at module scope like the sun: a preset switch rebuilds the mesh, and the
 // weather must survive it.
@@ -306,9 +306,10 @@ export function buildWaterMesh(opts: {
     const geo = new THREE.PlaneGeometry(opts.size, opts.size, segments, segments);
     _attachDepth(geo, opts.waterLevel, opts.depthSampler);
 
+    const mirrorSize = _mirrorSize ?? qualityTier().mirrorSize;
     const water = new Water(geo, {
-        textureWidth:    _mirrorSize,
-        textureHeight:   _mirrorSize,
+        textureWidth:    mirrorSize,
+        textureHeight:   mirrorSize,
         waterNormals:    _cachedNormals ?? _normalsPlaceholder,
         // Shared canonical sun so the water's specular glint lands where the
         // visible Sky sun and terrain shadows say it should (see ./lighting).
@@ -343,6 +344,8 @@ export function buildWaterMesh(opts: {
     _applySeaState(water);
     gateMirrorRender(water);
     water.receiveShadow = true;
+    // Transparent only for the shore fade: still solid ground to the AO pass.
+    water.userData['aoOccluder'] = true;
     // Drawn before every other transparent object. Hazard rings, ripples and
     // wakes do not write depth, so a surface sorted after one paints over it.
     if (water.material.transparent) water.renderOrder = -1;

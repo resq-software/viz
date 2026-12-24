@@ -9,6 +9,7 @@ import { UnityCamera } from './cameraControl';
 import { updateWaterSunDirection, installWaterShaderGuard } from './water';
 import { getLogger } from './log';
 import { sceneRenderingSuspended } from './sceneRendering';
+import { qualityTier } from './qualityTier';
 import {
     DEFAULT_SUN_AZIMUTH_DEG,
     DEFAULT_SUN_ELEVATION_DEG,
@@ -46,9 +47,6 @@ export const CASTER_ENVELOPE_M = 260;
  * threshold anyway and widening only costs texel density.
  */
 const MAX_SHADOW_DISTANCE_M = 3400;
-
-/** Shadow map resolution per axis. */
-const SHADOW_MAP_SIZE = 4096;
 
 /**
  * Base intensity of the directional sun at `sunIntensity = 1.0`. Atmospheric
@@ -126,7 +124,8 @@ function throttle<A extends unknown[]>(fn: (...args: A) => void, waitMs: number)
  * The minimap clamps the other way (`Math.max(1, …)`) because a sub-1 ratio
  * there would blur the dots; both ends want bounding.
  *
- * @returns A ratio in [1, 2].
+ * @param max Cap, from the quality tier.
+ * @returns A ratio in [1, max].
  */
 /** The parts of a renderer a viewport change touches. */
 export interface ViewportTarget {
@@ -168,10 +167,23 @@ export function applyViewport(
     postFx?.setSize(width, height);
 }
 
-export function renderPixelRatio(): number {
+export function renderPixelRatio(max: number = qualityTier().maxPixelRatio): number {
     const dpr = window.devicePixelRatio;
     if (!Number.isFinite(dpr) || dpr <= 0) return 1;
-    return Math.min(Math.max(dpr, 1), 2);
+    return Math.min(Math.max(dpr, 1), max);
+}
+
+/**
+ * Shadow-map renderer state. `autoUpdate` is off so the map renders once per
+ * frame however many times the scene is drawn: whoever draws the frame sets
+ * `needsUpdate` (see postfx).
+ *
+ * @param shadowMap The renderer's shadow map settings.
+ */
+export function configureShadowMap(shadowMap: THREE.WebGLRenderer['shadowMap']): void {
+    shadowMap.enabled    = true;
+    shadowMap.type       = THREE.PCFShadowMap;
+    shadowMap.autoUpdate = false;
 }
 
 export class Scene {
@@ -215,8 +227,7 @@ export class Scene {
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(renderPixelRatio());
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type      = THREE.PCFShadowMap;
+        configureShadowMap(this.renderer.shadowMap);
         this.renderer.toneMapping         = THREE.ACESFilmicToneMapping;
         // Lifted from 1.0: with the flat fill ambient dropped and the env-probe
         // IBL + a stronger directional sun now carrying the scene, a touch more
@@ -312,7 +323,7 @@ export class Scene {
 
         // Acne amplitude tracks texel world size, so bias tuned at ±800 m
         // under-corrects by 4× at the ±3200 m rung.
-        const { bias, normalBias } = shadowBiasFor(extent, SHADOW_MAP_SIZE);
+        const { bias, normalBias } = shadowBiasFor(extent, this._sun.shadow.mapSize.x);
         this._sun.shadow.bias       = bias;
         this._sun.shadow.normalBias = normalBias;
 
@@ -340,7 +351,7 @@ export class Scene {
         const extent = shadowExtentFor(radius);
         if (extent !== this._shadowExtent) this._applyShadowExtent(extent);
 
-        snapToShadowTexel(center, extent, SHADOW_MAP_SIZE, this._sunDir, this._shadowCenter);
+        snapToShadowTexel(center, extent, this._sun.shadow.mapSize.x, this._sunDir, this._shadowCenter);
         this._sun.position.copy(this._shadowCenter)
             .addScaledVector(this._sunDir, sunDistance(this._sunElevDeg, CASTER_ENVELOPE_M));
         this._sun.target.position.copy(this._shadowCenter);
@@ -486,7 +497,8 @@ export class Scene {
         this._sun = sun;
         this._positionSun();
         sun.castShadow = true;
-        sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+        const mapSize = qualityTier().shadowMapSize;
+        sun.shadow.mapSize.set(mapSize, mapSize);
         // The frustum is not fixed. A ±800 m box on a 4000 m world leaves ~84 %
         // of the map with no cast shadow at all, which is why relief read flat
         // at overview distance regardless of heightfield quality. `_updateShadow
@@ -691,13 +703,13 @@ export class Scene {
         this._camera.fov = degrees;
         this._camera.updateProjectionMatrix();
     }
+    /**
+     * Toggle cast shadows. The light's flag, not `shadowMap.enabled`: a change
+     * in the number of shadow-casting lights is what makes three recompile the
+     * lit materials, so no stale map stays on screen.
+     */
     setShadowsEnabled(v: boolean): void {
-        this.renderer.shadowMap.enabled = v;
-        // Force shadow map refresh
-        this.scene.traverse(obj => {
-            const m = obj as THREE.Mesh;
-            if (m.isMesh) m.castShadow = m.castShadow; // touch to trigger refresh
-        });
+        this._sun.castShadow = v;
     }
 
     /**

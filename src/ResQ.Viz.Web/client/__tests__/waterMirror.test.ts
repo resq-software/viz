@@ -136,6 +136,10 @@ describe('water surface state', () => {
     const uniform = (mesh: THREE.Mesh, name: string): number =>
         (mesh.material as THREE.ShaderMaterial).uniforms[name]!.value as number;
 
+    it('stays in the AO G-buffer although its shore fade makes it transparent', () => {
+        expect(build().userData['aoOccluder']).toBe(true);
+    });
+
     it('lies flat with its mirror plane facing up', () => {
         const mesh = build();
         mesh.updateMatrixWorld();

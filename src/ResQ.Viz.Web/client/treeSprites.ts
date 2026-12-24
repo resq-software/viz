@@ -7,6 +7,7 @@
 // camera-facing math, matching how open-world games render vegetation.
 
 import * as THREE from 'three';
+import { qualityTier } from './qualityTier';
 
 // ── Cross-billboard geometry ──────────────────────────────────────────────────
 //
@@ -78,11 +79,21 @@ transformed.x += _resqWindSway * uWindAmp * uv.y;
 transformed.z += _resqWindSway * uWindAmp * 0.6 * uv.y;
 `;
 
-/** MeshStandardMaterial configured for alpha-cut billboard rendering. */
-export function buildBillboardMaterial(tex: THREE.CanvasTexture): THREE.MeshStandardMaterial {
+/**
+ * MeshStandardMaterial configured for alpha-cut billboard rendering.
+ *
+ * @param tex Cut-out texture.
+ * @param msaa Whether the frame is multisampled; the cut edge is then resolved
+ *     by alpha-to-coverage instead of a hard per-pixel discard.
+ */
+export function buildBillboardMaterial(
+    tex: THREE.CanvasTexture,
+    msaa: boolean = qualityTier().msaaSamples > 0,
+): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({
         map:       tex,
         alphaTest: 0.40,        // crisp silhouette cut
+        alphaToCoverage: msaa,
         side:      THREE.DoubleSide,
         roughness: 0.92,
         metalness: 0.0,
