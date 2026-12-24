@@ -40,10 +40,23 @@ describe('patched water shader', () => {
         for (const fragment of [
             'uniform float uShoreFade;',
             'mix( waterColor, uShallowColor, shoal * shoal )',
-            'min( reflectance, uMaxReflect )',
+            'min( reflectance, mix( uMaxReflect, uGrazeReflect, graze ) )',
+            'uReflectCeiling / max( mirrorLum, uReflectCeiling )',
+            'mix( vec3( 1.0 ), waterHue, uReflectHue )',
+            'mix( mirrored, bodyColor, uReflectTint )',
             'smoothstep( 0.0, uShoreFade, vDepth )',
         ]) {
             expect(fragmentShader).toContain(fragment);
         }
+    });
+
+    // The values are tuned by eye. What must hold is that each correction is on:
+    // any one of them at its neutral value brings the white sea back.
+    it('holds the reflected sky down where the sea met it', () => {
+        const value = (name: string): number => build().uniforms[name]!.value as number;
+        expect(value('uReflectCeiling')).toBeLessThanOrEqual(1);
+        expect(value('uReflectHue')).toBeGreaterThan(0);
+        expect(value('uGrazeReflect')).toBeLessThan(value('uMaxReflect'));
+        expect(value('uGrazeSine')).toBeGreaterThan(0);
     });
 });

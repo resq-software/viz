@@ -91,6 +91,22 @@ const SHALLOW_DEPTH_M = 22.0;
 /** Ceiling on the addon's Fresnel reflectance, so water keeps its own colour. */
 const MAX_REFLECTANCE = 0.45;
 
+/**
+ * Ceiling on the luminance of what the mirror returns, linear scene radiance.
+ * The sky near the horizon is brighter than this and everything else is not, so
+ * only the sky is held down and the reflections of land and hulls are untouched.
+ */
+const REFLECT_CEILING = 1.0;
+
+/** How far the reflection is pulled toward the hue of the water. */
+const REFLECT_HUE = 0.4;
+
+/** {@link MAX_REFLECTANCE} for a sight line that skims the surface. */
+const GRAZE_REFLECTANCE = 0.22;
+
+/** Sine of the depression angle under which a sight line starts to count as skimming. */
+const GRAZE_SINE = 0.3;
+
 /** How much of the water's body colour is mixed into what it reflects. */
 const REFLECT_TINT = 0.35;
 
@@ -132,6 +148,7 @@ function _attachDepth(
     geo: THREE.BufferGeometry,
     waterLevel: number,
     sampler?: (x: number, z: number) => number,
+    bedHalf = Infinity,
 ): void {
     const pos = geo.getAttribute('position');
     const depth = new Float32Array(pos.count);
@@ -139,7 +156,16 @@ function _attachDepth(
         for (let i = 0; i < pos.count; i++) {
             // The plane is authored in XY and laid flat by the mesh, so local
             // +Y is world -Z.
-            const d = waterLevel - sampler(pos.getX(i), -pos.getY(i));
+            const x = pos.getX(i);
+            const z = -pos.getY(i);
+            let d = waterLevel - sampler(
+                THREE.MathUtils.clamp(x, -bedHalf, bedHalf),
+                THREE.MathUtils.clamp(z, -bedHalf, bedHalf),
+            );
+            // Past the ground there is only sky to fade out to, so the surface
+            // stays opaque. It carries the edge's depth outward: a step to the
+            // deep value there showed as a dashed line of sky along the horizon.
+            if (Math.max(Math.abs(x), Math.abs(z)) > bedHalf) d = Math.max(d, SHORE_FADE_M);
             depth[i] = d > 0 ? d : 0;
         }
     } else {
@@ -178,6 +204,10 @@ function _patchShoreShading(water: Water): void {
     mat.uniforms['uMaxReflect'] = { value: MAX_REFLECTANCE };
     mat.uniforms['uReflectTint'] = { value: REFLECT_TINT };
     mat.uniforms['uSpecular'] = { value: SPECULAR_SCALE };
+    mat.uniforms['uReflectCeiling'] = { value: REFLECT_CEILING };
+    mat.uniforms['uReflectHue'] = { value: REFLECT_HUE };
+    mat.uniforms['uGrazeReflect'] = { value: GRAZE_REFLECTANCE };
+    mat.uniforms['uGrazeSine'] = { value: GRAZE_SINE };
 
     mat.vertexShader = mat.vertexShader
         .replace(
@@ -194,7 +224,8 @@ function _patchShoreShading(water: Water): void {
             'uniform vec3 waterColor;',
             'uniform vec3 waterColor;\nuniform float uShoreFade;\nuniform float uShallowDepth;\nuniform vec3 uShallowColor;\n'
             + 'uniform float uChop;\nuniform float uMaxReflect;\nuniform float uReflectTint;\n'
-            + 'uniform float uSpecular;\nvarying float vDepth;',
+            + 'uniform float uSpecular;\nuniform float uReflectCeiling;\nuniform float uReflectHue;\n'
+            + 'uniform float uGrazeReflect;\nuniform float uGrazeSine;\nvarying float vDepth;',
         )
         // Sea state: the addon bakes the normal's horizontal weight at 1.5, and
         // that, more than ripple size, is what separates a chop from a calm.
@@ -216,19 +247,25 @@ function _patchShoreShading(water: Water): void {
             + 'vec3 bodyColor = mix( waterColor, uShallowColor, shoal * shoal );\n'
             + 'vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * bodyColor;',
         )
-        // Two corrections to the addon's mix, both about the far half of a lake.
-        // Fresnel drives reflectance to 1 at a grazing angle, so distant water
-        // showed the sky sample raw. Physically that is what water does; through
-        // ACES at this scene's exposure it clipped to a flat fog-white sheet, and
-        // the lake read as two materials meeting at a hard diagonal rather than as
-        // one body. Capping reflectance keeps the gradient while leaving the water
-        // some colour of its own everywhere, and tinting the sample toward that
-        // colour is what a deep body does to the light it bounces back.
+        // Corrections to the addon's mix, all about what the far half of a sea
+        // looks like. Fresnel drives reflectance to 1 at a grazing angle, and the
+        // sample there is the horizon sky, several times brighter than anything on
+        // the ground; through ACES it came out near-white, so the sea merged with
+        // the sky and the coast went with it. So: the sample's luminance is
+        // capped, its hue is pulled toward the water's own (a pale sky reflects
+        // blue-grey), and reflectance is capped lower still for sight lines that
+        // skim the surface. The angle is taken against the flat plane, not the
+        // ripple normal, so the hand-over is smooth.
         .replace(
             'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(), reflectionSample + specularLight, reflectance );',
-            'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(),'
-            + ' mix( reflectionSample, bodyColor, uReflectTint ) + specularLight * uSpecular,'
-            + ' min( reflectance, uMaxReflect ) );',
+            'float mirrorLum = dot( reflectionSample, vec3( 0.2126, 0.7152, 0.0722 ) );\n'
+            + 'vec3 waterHue = waterColor / max( max( waterColor.r, waterColor.g ), max( waterColor.b, 0.001 ) );\n'
+            + 'vec3 mirrored = reflectionSample * ( uReflectCeiling / max( mirrorLum, uReflectCeiling ) )'
+            + ' * mix( vec3( 1.0 ), waterHue, uReflectHue );\n'
+            + 'float graze = 1.0 - smoothstep( 0.0, uGrazeSine, eyeDirection.y );\n'
+            + 'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(),'
+            + ' mix( mirrored, bodyColor, uReflectTint ) + specularLight * uSpecular,'
+            + ' min( reflectance, mix( uMaxReflect, uGrazeReflect, graze ) ) );',
         )
         // Fade out as the bed rises to meet the surface, so the plane stops ending
         // in a hard aliased line against the terrain it intersects.
@@ -296,6 +333,12 @@ export function buildWaterMesh(opts: {
      * everywhere, exactly as it did before depth existed.
      */
     depthSampler?: (x: number, z: number) => number;
+    /**
+     * Edge length of the ground under the water, centred on the origin. The
+     * surface stays opaque from its last vertex inside that edge outward.
+     * Omit it and the ground is taken to reach everywhere.
+     */
+    bedSize?: number;
 }): Water {
     // Subdivided, where this used to be two triangles. The shore fade reads a
     // per-vertex depth, and a single quad can only interpolate between its four
@@ -304,7 +347,10 @@ export function buildWaterMesh(opts: {
     // shoreline that follows the actual coast.
     const segments = opts.depthSampler ? SHORE_SEGMENTS : 1;
     const geo = new THREE.PlaneGeometry(opts.size, opts.size, segments, segments);
-    _attachDepth(geo, opts.waterLevel, opts.depthSampler);
+    // One grid cell inside the edge, so that no triangle still fading reaches
+    // past the ground.
+    const bedHalf = opts.bedSize === undefined ? Infinity : opts.bedSize / 2 - opts.size / segments;
+    _attachDepth(geo, opts.waterLevel, opts.depthSampler, bedHalf);
 
     const mirrorSize = _mirrorSize ?? qualityTier().mirrorSize;
     const water = new Water(geo, {
@@ -343,7 +389,8 @@ export function buildWaterMesh(opts: {
     // the sea state are written to the uniforms directly.
     _applySeaState(water);
     gateMirrorRender(water);
-    water.receiveShadow = true;
+    // No `receiveShadow`: an aircraft's shadow on open water is a dark
+    // airframe-shaped mark well away from it, and reads as a second contact.
     // Transparent only for the shore fade: still solid ground to the AO pass.
     water.userData['aoOccluder'] = true;
     // Drawn before every other transparent object. Hazard rings, ripples and

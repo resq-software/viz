@@ -37,6 +37,15 @@ describe('isReflectionOverlay', () => {
         expect(isReflectionOverlay(obj)).toBe(true);
     });
 
+    it('hides an airborne asset, but not a hull or a rover', () => {
+        const air = new THREE.Group();
+        air.userData['airborne'] = true;
+        expect(isReflectionOverlay(air)).toBe(true);
+        const hull = new THREE.Group();
+        hull.userData['airborne'] = false;
+        expect(isReflectionOverlay(hull)).toBe(false);
+    });
+
     it('keeps lit meshes and groups', () => {
         expect(isReflectionOverlay(new THREE.Mesh(new THREE.BoxGeometry(),
             new THREE.MeshStandardMaterial()))).toBe(false);
@@ -81,6 +90,35 @@ describe('gateMirrorRender', () => {
         expect(seen[0]).toEqual([false, false, true]);
         expect(label.visible).toBe(true);
         expect(hiddenLabel.visible).toBe(false);
+    });
+
+    // An aircraft root carries the tag; its meshes are hidden with it.
+    function aircraft(scene: THREE.Scene): THREE.Group {
+        const asset = new THREE.Group();
+        const root = new THREE.Group();
+        root.userData['airborne'] = true;
+        root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+        asset.add(root);
+        scene.add(asset);
+        return root;
+    }
+
+    it.each([false, true])('keeps an aircraft out of the mirror and restores it (throws: %s)', (throws) => {
+        const scene = new THREE.Scene();
+        const own = new THREE.ShaderMaterial();
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), own);
+        scene.add(mesh);
+        const root = aircraft(scene);
+        const seen: boolean[] = [];
+        mesh.onBeforeRender = () => {
+            seen.push(root.visible);
+            if (throws) throw new Error('context lost');
+        };
+        gateMirrorRender(mesh);
+        if (throws) expect(() => draw(mesh, scene, own)).toThrow('context lost');
+        else draw(mesh, scene, own);
+        expect(seen).toEqual([false]);
+        expect(root.visible).toBe(true);
     });
 
     it('restores overlays when the render throws', () => {
@@ -169,6 +207,37 @@ describe('water surface state', () => {
         }
     });
 
+    const CELL = 4600 / 256;
+    /** Depth at every vertex of a 4600 m surface over 4000 m of ground, with its
+     *  distance from the centre along the longer axis. */
+    const rimDepths = (bed: (x: number, z: number) => number): [number, number][] => {
+        const mesh = water.buildWaterMesh({
+            size: 4600, waterLevel: 0, fog: false, depthSampler: bed, bedSize: 4000,
+        }) as unknown as THREE.Mesh;
+        const pos = mesh.geometry.getAttribute('position');
+        const depth = mesh.geometry.getAttribute('aDepth');
+        return Array.from({ length: pos.count }, (_, i) =>
+            [Math.max(Math.abs(pos.getX(i)), Math.abs(pos.getY(i))), depth.getX(i)]);
+    };
+
+    it('stays opaque past the ground, so no sky shows through its rim', () => {
+        // Dry right to the edge of the ground, and past it.
+        for (const [reach, depth] of rimDepths(() => 3)) {
+            if (reach > 2000 - CELL) expect(depth).toBeGreaterThanOrEqual(2.5);
+            else expect(depth).toBe(0);
+        }
+    });
+
+    it('carries the depth at the edge outward, with no step at the rim', () => {
+        // Deeper the further out, so sampling past the edge cannot pass for it.
+        const edge = 2000 - CELL;
+        for (const bed of [(x: number): number => -Math.abs(x) / 100, (_x: number, z: number): number => -Math.abs(z) / 100]) {
+            const depths = rimDepths(bed).map(([, d]) => d);
+            expect(Math.max(...depths)).toBeCloseTo(edge / 100, 3);
+        }
+        for (const [, depth] of rimDepths(() => -6)) expect(depth).toBeCloseTo(6);
+    });
+
     it('renders its mirror for its own material only', () => {
         const mesh = build();
         const scene = new THREE.Scene();
@@ -199,9 +268,10 @@ describe('water surface state', () => {
         expect(labelSeen).toEqual([false]);
     });
 
-    it('receives shadows and sorts before the other transparent surfaces', () => {
+    it('takes no cast shadows and sorts before the other transparent surfaces', () => {
         const mesh = build();
-        expect(mesh.receiveShadow).toBe(true);
+        // A drone's shadow on the water read as another contact.
+        expect(mesh.receiveShadow).toBe(false);
         expect(mesh.renderOrder).toBe(-1);
     });
 
@@ -281,6 +351,10 @@ describe('water wiring', () => {
 
     it('keeps survivor detection markers out of the mirror', () => {
         expect(isReflectionOverlay(createDetectionMarker())).toBe(true);
+    });
+
+    it('tells the water where the ground ends', () => {
+        expect(source('terrain.ts')).toContain('bedSize:      TERRAIN_SIZE,');
     });
 
     it('gives the storm scenario a rougher sea than the default', () => {

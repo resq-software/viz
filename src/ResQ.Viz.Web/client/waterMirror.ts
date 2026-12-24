@@ -8,8 +8,8 @@
 // gated on the material actually being drawn. An `overrideMaterial` check would
 // miss the bloom pass, which swaps `mesh.material` instead.
 //
-// The same wrapper keeps HUD drawables out of the reflection: a mirrored label,
-// ring or track line reads as a second contact. Visibility is toggled rather
+// The same wrapper keeps HUD drawables and aircraft out of the reflection: a
+// mirrored label, ring, track line or drone reads as a second contact. Visibility is toggled rather
 // than layers, because picking uses Raycaster layers.
 
 import type * as THREE from 'three';
@@ -17,8 +17,8 @@ import type * as THREE from 'three';
 type BeforeRender = THREE.Object3D['onBeforeRender'];
 
 /**
- * True for an object that annotates the world rather than being part of it, and
- * so must not appear in the water.
+ * True for an object that must not appear in the water, because it annotates the
+ * world or because its reflection would read as another asset.
  *
  * Sprites, lines and points are labels, tracks, vectors, trails and particle
  * volumes (whose `gl_PointSize` is in main-framebuffer pixels and would be
@@ -26,11 +26,15 @@ type BeforeRender = THREE.Object3D['onBeforeRender'];
  * rings, hazard discs and markers. Anything else opts in with
  * `userData.overlay = true`.
  *
+ * `userData.airborne = true` marks the root of an aircraft. Its reflection lands
+ * on open water well away from it and reads as a second contact, unlike a
+ * hull's or a shoreline vehicle's, which sits under the thing that casts it.
+ *
  * @param obj Scene object to classify.
  * @returns True when it should be hidden while the mirror renders.
  */
 export function isReflectionOverlay(obj: THREE.Object3D): boolean {
-    if (obj.userData['overlay'] === true) return true;
+    if (obj.userData['overlay'] === true || obj.userData['airborne'] === true) return true;
     const o = obj as THREE.Object3D & {
         isSprite?: boolean; isLine?: boolean; isPoints?: boolean; isMesh?: boolean;
         material?: { isMeshBasicMaterial?: boolean };

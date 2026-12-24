@@ -280,6 +280,10 @@ export class AirRenderer implements IAssetRenderer {
     contactShadow.visible = false;
     ctx.scene.add(contactShadow);
 
+    // Kept out of the water's mirror. On the root, so the GLB body that
+    // replaces the primitive later is covered too.
+    built.group.userData['airborne'] = true;
+
     const entry: AirEntry = {
       root: built.group,
       body: built.body,

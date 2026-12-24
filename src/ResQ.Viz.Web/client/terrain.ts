@@ -516,6 +516,7 @@ export class Terrain {
             // faded against the raw noise would meet a shoreline the visible
             // terrain does not have.
             depthSampler: terrainHeight,
+            bedSize:      TERRAIN_SIZE,
         });
         this._sceneAdd(scene, water);
     }
