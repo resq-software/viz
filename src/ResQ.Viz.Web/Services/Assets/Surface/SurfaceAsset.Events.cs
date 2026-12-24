@@ -83,6 +83,9 @@ public sealed partial class SurfaceAsset
     /// <summary>Edge detector for a mooring claim being withdrawn.</summary>
     private Latch _leftBerth;
 
+    /// <summary>The route the last docking started event described, or null for a straight approach.</summary>
+    private DockingRoute? _announcedRoute;
+
     /// <summary>Whether the vessel is currently being held against the edge of navigable water.</summary>
     /// <remarks>
     /// <b>The level behind <see cref="ShorelineContact.ShorelineCode"/>.</b> Meeting an edge is an
@@ -490,33 +493,43 @@ public sealed partial class SurfaceAsset
     /// plainly that the vessel is still commandable, because an operator reading "docking
     /// aborted" beside a hull a few metres off a pontoon needs to know at once whether they still
     /// have the controls. They always do.
+    /// <para>
+    /// The started event is raised on entering the approach, and again whenever a re-issued dock
+    /// changes the route the last one described: see <see cref="IsRouteUnannounced"/>.
+    /// </para>
     /// </remarks>
     private void RaiseDockingEvents()
     {
         RaiseBerthReleaseEvent();
 
         var phase = _navigator.DockingProgress.Phase;
-
-        if (phase == _wasDockingPhase)
-        {
-            return;
-        }
-
         var previous = _wasDockingPhase;
         _wasDockingPhase = phase;
+
+        if (!_navigator.DockingProgress.IsActive)
+        {
+            // An attempt that has ended describes no route, so the next one is compared with none.
+            _announcedRoute = null;
+        }
 
         switch (phase)
         {
             case DockingPhase.Approach when previous is DockingPhase.Inactive or DockingPhase.Moored
                 or DockingPhase.Aborted:
-                Raise(
-                    Docking.StartedCode,
-                    AssetEventSeverity.Info,
-                    "Berthing approach begun; staged speed limits and the approach corridor are "
-                    + "in force.");
+                RaiseDockingStarted();
                 return;
 
-            case DockingPhase.Moored:
+            case DockingPhase.Approach or DockingPhase.Corridor or DockingPhase.Final:
+                // Approach to corridor to final: real transitions, deliberately not raised. See
+                // the remarks on RaiseStepEvents. A re-issued dock that changed the route is.
+                if (IsRouteUnannounced())
+                {
+                    RaiseDockingStarted();
+                }
+
+                return;
+
+            case DockingPhase.Moored when previous != DockingPhase.Moored:
                 Raise(
                     Docking.MooredCode,
                     AssetEventSeverity.Info,
@@ -524,7 +537,7 @@ public sealed partial class SurfaceAsset
                     + "on.");
                 return;
 
-            case DockingPhase.Aborted:
+            case DockingPhase.Aborted when previous != DockingPhase.Aborted:
                 Raise(
                     Docking.AbortedCode,
                     AssetEventSeverity.Warning,
@@ -534,10 +547,35 @@ public sealed partial class SurfaceAsset
                 return;
 
             default:
-                // Approach to corridor to final: real transitions, deliberately not raised. See
-                // the remarks on RaiseStepEvents.
+                // Not docking, or an outcome already raised.
                 return;
         }
+    }
+
+    /// <summary>Whether the plan being flown takes a route other than the one last announced.</summary>
+    /// <remarks>
+    /// A dock re-issued during an attempt starts a new one without passing through the start of
+    /// the approach, so no transition announces it. That is harmless while each approach is the
+    /// straight one asked for, and a straight approach re-issued as a straight approach still
+    /// raises nothing. A route the asset chose for itself is different: an operator told the berth
+    /// is turned, or told nothing, must be told when that stops being true.
+    /// </remarks>
+    /// <returns><see langword="true"/> when the started event must be raised again.</returns>
+    private bool IsRouteUnannounced() => !Equals(_navigator.Berth?.Route, _announcedRoute);
+
+    /// <summary>Raises the started event for the plan being flown, and records the route it describes.</summary>
+    private void RaiseDockingStarted()
+    {
+        _announcedRoute = _navigator.Berth?.Route;
+        Raise(
+            Docking.StartedCode,
+            AssetEventSeverity.Info,
+            "Berthing approach begun; staged speed limits and the approach corridor are in force."
+            + (_announcedRoute is null
+                ? string.Empty
+                : " Current and wind are too strong to berth reliably on the direct heading, so "
+                    + "the berth is turned head-to-stream and reached by way of a stand-by point "
+                    + "down-drift of it."));
     }
 
     /// <summary>Raises the drifting advisory, latched with hysteresis.</summary>

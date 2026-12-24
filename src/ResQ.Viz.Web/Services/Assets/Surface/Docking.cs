@@ -146,7 +146,11 @@ public enum DockingAbortReason
 /// <see cref="Docking.Advance"/> for why confusing the two makes a vessel impossible to berth in
 /// any wind.
 /// </param>
-public sealed record DockingPlan(
+/// <param name="Route">
+/// How a berth turned head-to-stream is reached, fixed with the plan: see <see cref="Stemming"/>.
+/// Null, the default, for an approach flown straight down its centreline from where it began.
+/// </param>
+public sealed partial record DockingPlan(
     Vector3 BerthEus,
     double BerthHeadingRad,
     Vector3 EntryEus,
@@ -159,7 +163,8 @@ public sealed record DockingPlan(
     double TimeoutSeconds,
     double TerminalToleranceM,
     double TerminalHeadingToleranceRad,
-    double TerminalSpeedMps)
+    double TerminalSpeedMps,
+    DockingRoute? Route = null)
 {
     /// <summary>Range at which the corridor begins, in hull lengths.</summary>
     public const double CorridorLengths = 6.0;
@@ -317,6 +322,15 @@ public sealed record DockingPlan(
                 paramName);
         }
 
+        if (Route is { } route
+            && (!float.IsFinite(route.StandbyEus.X) || !float.IsFinite(route.StandbyEus.Z)
+                || !double.IsFinite(route.StandOffRadiusM) || route.StandOffRadiusM <= 0.0))
+        {
+            throw new ArgumentException(
+                "A routed docking plan needs a finite stand-by point and a positive stand-off radius.",
+                paramName);
+        }
+
         return this;
     }
 }
@@ -340,7 +354,8 @@ public sealed record DockingPlan(
 /// </para>
 /// <para>
 /// The state machine is in this file; how an approach is steered is in
-/// <c>Docking.Guidance.cs</c>, and the values it carries between steps are in
+/// <c>Docking.Guidance.cs</c>, how a berth turned head-to-stream is reached is in
+/// <c>Docking.Routing.cs</c>, and the values it carries between steps are in
 /// <c>Docking.Model.cs</c>. Advisory throughout, as <see cref="DockingPlan"/> says.
 /// </para>
 /// </remarks>
@@ -537,6 +552,7 @@ public static partial class Docking
             PreviousFix = DockingFix.At(in state, deltaSeconds, set),
             SmoothedSetEus = SmoothedSet(profile, progress.SmoothedSetEus, set, deltaSeconds),
         };
+        running = Joined(profile, plan, in running, in state, crossTrack);
 
         // The magnitude of the whole ground velocity: a hull being carried away from its berth,
         // or across it, is no more secured than one arriving too fast. Measured from a track
@@ -564,8 +580,8 @@ public static partial class Docking
                 HasMoored: true, HasAborted: false);
         }
 
-        var setpoint = Steer(
-            profile, plan, phase, in state, range, crossTrack, ground, set, progress.PreviousFix);
+        var setpoint = Guide(
+            profile, plan, in running, in state, range, crossTrack, ground, set, progress.PreviousFix);
 
         return new DockingOutcome(
             setpoint, running, range, lateral, headingError, SpeedCeilingFor(plan, phase),

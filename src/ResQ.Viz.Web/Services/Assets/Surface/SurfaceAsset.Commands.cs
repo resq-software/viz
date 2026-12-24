@@ -350,7 +350,8 @@ public sealed partial class SurfaceAsset
     /// see <see cref="DockingPlan.For"/> — so the corridor, the staged limits and the time budget
     /// all scale with the vessel rather than being fixed metres. A commanded heading becomes the
     /// terminal heading; without one the vessel arrives bow-on along the bearing it approached
-    /// down.
+    /// down, unless the set is more than that pose can be held against and there is open water to
+    /// turn the berth head-to-stream instead: see <see cref="DockingPlan.Stemming"/>.
     /// </remarks>
     /// <param name="command">Command carrying the berth and an optional terminal heading.</param>
     /// <returns>Acceptance, or a rejection naming why the approach was refused.</returns>
@@ -371,8 +372,50 @@ public sealed partial class SurfaceAsset
             return AssetCommandResult.Rejected(blocked);
         }
 
-        _navigator.BeginDocking(DockingPlan.For(_profile, _positionEus, berth, command.HeadingRad));
+        var plan = DockingPlan.For(_profile, _positionEus, berth, command.HeadingRad);
+
+        // A commanded heading is the operator's and is flown as given; only a heading the plan
+        // chose for itself is the plan's to change.
+        if (command.HeadingRad is not { } heading || !double.IsFinite(heading))
+        {
+            plan = DockingPlan.Stemming(plan, _profile, _positionEus, PassiveDriftNow(), IsOpenWater);
+        }
+
+        _navigator.BeginDocking(plan);
         return AssetCommandResult.Accepted;
+    }
+
+    /// <summary>Velocity an unpowered hull would make good here in the weather as it is now.</summary>
+    /// <remarks>
+    /// Sampled afresh, not read from the last step: a paused room takes a change of weather
+    /// without stepping its assets, and the route's water is sampled now.
+    /// </remarks>
+    /// <returns>The horizontal drift velocity in the scene frame.</returns>
+    private Vector3 PassiveDriftNow()
+    {
+        var conditions = SurfaceConditions.From(SampleHere(), _speedCeilingMps);
+        var velocities = _dynamics.Resolve(in _motion, in conditions);
+        return PassiveDrift(in velocities, conditions.WindEus);
+    }
+
+    /// <summary>Whether a point is water an approach may be routed through, sampled now.</summary>
+    /// <remarks>
+    /// Stricter than <see cref="IsNavigableAt"/> on purpose. A route is something this asset chose
+    /// rather than something an operator asked for, so cautionary water, which derates the speed
+    /// the time budget assumes, and unsurveyed water are both refused, and so is a zone that
+    /// would take the position fix and abort the approach inside it.
+    /// </remarks>
+    /// <param name="positionEus">Point to test, in the scene frame; the vertical component is ignored.</param>
+    /// <returns><see langword="true"/> when the point is navigable and keeps the position fix.</returns>
+    private bool IsOpenWater(Vector3 positionEus)
+    {
+        var sample = _environment.Sample(
+            new Vector3(positionEus.X, (float)_environment.SeaLevelM, positionEus.Z),
+            _profile.FootprintRadiusM);
+
+        return WaterConstraints.Evaluate(_waterProfile, sample).Class == WaterNavigability.Navigable
+            && !sample.Zones.Any(zone => string.Equals(
+                zone.Kind, PositionDeniedZoneKind, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Releases from a berth and stands off.</summary>

@@ -146,6 +146,44 @@ public static partial class Docking
         double offsetM = AimOffM(plan, rangeM, setAlongLine, setAcrossLine);
         double courseRad = LineOfSightBearingRad(plan, profile, crossTrackM - offsetM);
 
+        double setAlongBerth = (setEus.X * Math.Sin(plan.BerthHeadingRad))
+            - (setEus.Z * Math.Cos(plan.BerthHeadingRad));
+        double band = TerminalHeadingBandRad(profile, plan, rangeM, state.SurgeMps, setAlongBerth);
+
+        return SteerCourse(
+            profile, plan, in state, courseRad, closure, band, ground, setEus, in track);
+    }
+
+    /// <summary>Turns a course and a closure wanted over the ground into a throttle and a rate of turn.</summary>
+    /// <remarks>
+    /// The half of <see cref="Steer"/> that does not care where the course came from: the set taken
+    /// out, the speed loop, the crab, the astern sense and the hull's own limits. The route to a
+    /// stand-by point is flown through it too, with no heading band — see <see cref="Guide"/>.
+    /// </remarks>
+    /// <param name="profile">Hull flying the approach.</param>
+    /// <param name="plan">Plan being flown.</param>
+    /// <param name="state">Pose and body velocities at the start of the step.</param>
+    /// <param name="courseRad">Course wanted over the ground, in radians clockwise from north.</param>
+    /// <param name="closure">Speed wanted over the ground along that course, in metres per second.</param>
+    /// <param name="bandRad">
+    /// How far from the terminal heading the bow may be put, or null when the hull is not yet on
+    /// the approach and may point wherever its course needs.
+    /// </param>
+    /// <param name="ground">Ground velocity the hull is making, east and south, in metres per second.</param>
+    /// <param name="setEus">Velocity an unpowered hull makes good here, in the scene frame.</param>
+    /// <param name="track">Fix <paramref name="ground"/> was differenced from; unusable on the first step.</param>
+    /// <returns>The setpoint, inside the hull's own limits.</returns>
+    private static SurfaceSetpoint SteerCourse(
+        SurfaceProfile profile,
+        DockingPlan plan,
+        in SurfaceMotionState state,
+        double courseRad,
+        double closure,
+        double? bandRad,
+        (double EastMps, double SouthMps) ground,
+        Vector3 setEus,
+        in DockingFix track)
+    {
         // The course and its starboard normal, in the basis CrossTrackM uses.
         double alongEast = Math.Sin(courseRad);
         double alongSouth = -Math.Cos(courseRad);
@@ -169,11 +207,10 @@ public static partial class Docking
             propulsive,
             canGoAstern && waterAlong < 0.0);
 
-        double setAlongBerth = (setEus.X * Math.Sin(plan.BerthHeadingRad))
-            - (setEus.Z * Math.Cos(plan.BerthHeadingRad));
-        double band = TerminalHeadingBandRad(profile, plan, rangeM, state.SurgeMps, setAlongBerth);
-        double heading = plan.BerthHeadingRad + Math.Clamp(
-            SurfaceNavigator.ShortestTurnRad(courseRad + crab, plan.BerthHeadingRad), -band, band);
+        double heading = bandRad is { } limit
+            ? plan.BerthHeadingRad + Math.Clamp(
+                SurfaceNavigator.ShortestTurnRad(courseRad + crab, plan.BerthHeadingRad), -limit, limit)
+            : courseRad + crab;
 
         double surge = (waterEast * Math.Sin(heading)) - (waterSouth * Math.Cos(heading));
         surge += SpeedLoopGain * (surge - propulsive);
@@ -548,8 +585,14 @@ public static partial class Docking
     /// <param name="profile">Hull, read for its ahead and astern limits, pivot arm and turning.</param>
     /// <param name="plan">Plan carrying the terminal heading, its tolerance and the terminal speed.</param>
     /// <param name="setEus">Set to judge, in the scene frame: the smoothed one, as the machine calls it.</param>
+    /// <param name="withSideslipAllowance">
+    /// False for the steady bound alone, which is what <see cref="DockingPlan.Stemming"/> turns a
+    /// berth on: a cell inside the allowance is let fly by the abort and may still not moor. The
+    /// price is that a narrow band which would have moored is turned too.
+    /// </param>
     /// <returns>True when no throttle and no heading inside the tolerance can secure the hull.</returns>
-    private static bool SetExceedsAuthority(SurfaceProfile profile, DockingPlan plan, Vector3 setEus)
+    internal static bool SetExceedsAuthority(
+        SurfaceProfile profile, DockingPlan plan, Vector3 setEus, bool withSideslipAllowance = true)
     {
         // The set in the berth's axes: along the terminal heading, and to starboard of it.
         double sin = Math.Sin(plan.BerthHeadingRad);
@@ -563,7 +606,9 @@ public static partial class Docking
             SectorDistance(-along, -across, tolerance, profile.MaxSpeedMps),
             SectorDistance(along, across, tolerance, astern));
 
-        double sideslip = profile.PivotArmM * profile.MaxYawRateAt(plan.TerminalSpeedMps);
+        double sideslip = withSideslipAllowance
+            ? profile.PivotArmM * profile.MaxYawRateAt(plan.TerminalSpeedMps)
+            : 0.0;
         return shortfall > plan.TerminalSpeedMps + sideslip;
     }
 

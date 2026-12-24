@@ -102,13 +102,18 @@ public readonly record struct DockingFix(double EastM, double SouthM, double Int
 /// decided on. Defaulted to slack water, which is where a freshly begun approach starts it, so a
 /// gust at the moment a dock is commanded cannot abandon it; the steering never reads it.
 /// </param>
+/// <param name="HasJoinedCentreline">
+/// Latched once a routed approach has left its stand-by leg for the centreline, so it is never
+/// sent back. Always false, and never read, on a plan with no <see cref="DockingPlan.Route"/>.
+/// </param>
 public readonly record struct DockingProgress(
     DockingPhase Phase,
     double ElapsedSeconds,
     double ClosestRangeM,
     DockingAbortReason AbortReason,
     DockingFix PreviousFix = default,
-    Vector3 SmoothedSetEus = default)
+    Vector3 SmoothedSetEus = default,
+    bool HasJoinedCentreline = false)
 {
     /// <summary>A freshly begun operation, at the approach stage with nothing elapsed.</summary>
     public static DockingProgress Begin =>
