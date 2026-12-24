@@ -309,6 +309,8 @@ export class EffectsManager {
             });
             const m = new THREE.Mesh(sphereGeo, mat);
             m.visible = false;
+            // A marker, not a thing in the world: kept out of the water mirror.
+            m.userData['overlay'] = true;
             scene.add(m);
             this._detectionPool.push(m);
         }

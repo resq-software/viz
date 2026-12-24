@@ -1,6 +1,8 @@
 // ResQ Viz - Control panel REST API wiring
 // SPDX-License-Identifier: Apache-2.0
 
+import { setWaterWind } from './water';
+import { windForWeatherCommand } from './seaState';
 import type { DroneState } from './types';
 import { getLogger } from './log';
 import { liveGate, type MutationGate } from './operator/interactionMode';
@@ -458,7 +460,9 @@ export class ControlPanel {
             this._root.querySelector<HTMLInputElement>('#wind-speed')?.value ?? '5');
         const windDir = parseFloat(
             this._root.querySelector<HTMLInputElement>('#wind-dir')?.value ?? '0');
-        await this._post('/api/sim/weather', { mode, windSpeed, windDirection: windDir });
+        if (await this._post('/api/sim/weather', { mode, windSpeed, windDirection: windDir })) {
+            setWaterWind(windForWeatherCommand(mode, windSpeed), 'operator');
+        }
     }
 
     private _on(id: string, fn: () => void): void {

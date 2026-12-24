@@ -55,7 +55,8 @@ import { LoadingOverlay } from './loadingOverlay';
 import { tickWind } from './treeSprites';
 import { setHeightmapOverride, setAntiTile, setServerSeaLevel, tickTerrainClouds } from './terrain';
 import { prefersReducedMotion } from './reducedMotion';
-import { tickWater } from './water';
+import { setWaterWind, tickWater } from './water';
+import { DEFAULT_WIND_MPS, windForWeatherCommand } from './seaState';
 import { DownwashFx } from './downwash';
 import { loadErodedTerrain } from './erosion';
 import { loadHeightmapFromLocation } from './heightmapLoader';
@@ -1277,6 +1278,9 @@ async function _applyOperatorWeather(
     });
     if (result.success) _markOperatorOverride();
     else log.warn('operator weather request failed', { error: _failureMessage(result.error) });
+    if (result.success) {
+        setWaterWind(windForWeatherCommand(command.mode, command.windSpeed), 'operator');
+    }
     return result;
 }
 
@@ -2564,6 +2568,7 @@ document.addEventListener('resq:scenario-start', (e) => {
         applyScene: (env) => {
             viz.applyEnvironment(env);
             viz.setSkyProfile(skyProfileFor(env));
+            setWaterWind(env.windMps ?? DEFAULT_WIND_MPS, 'scenario');
             _applyPrecipitation(env.precipitation ?? null);
         },
         switchPreset: (key) => _switchPreset(key),

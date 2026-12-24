@@ -70,6 +70,12 @@ export interface ScenarioEnvironment extends SceneEnvironment {
     readonly skyModel: SkyModel;
     readonly defaultCameraPreset: CameraPresetKey;
     /**
+     * Wind the water surface shows, m/s. Presentation only: no frame carries
+     * wind and a scenario does not set the server's. Absent means
+     * `DEFAULT_WIND_MPS`.
+     */
+    readonly windMps?: number;
+    /**
      * What falls out of this sky, and how hard.
      *
      * Optional, and absent means clear — which matters for cost as much as for
@@ -102,6 +108,7 @@ export interface ScenarioEnvironment extends SceneEnvironment {
 export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>> = {
     'wildfire-interface': {
         key: 'wildfire-interface',
+        windMps: 12,
         terrainPreset: 'ridgeline',
         sunElevationDeg: 12,
         sunAzimuthDeg: 285,
@@ -116,6 +123,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'hurricane-melissa': {
         key: 'hurricane-melissa',
+        windMps: 33,
         terrainPreset: 'coastal',
         sunElevationDeg: 6,
         sunAzimuthDeg: 200,
@@ -128,6 +136,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'flood-riverine': {
         key: 'flood-riverine',
+        windMps: 9,
         terrainPreset: 'alpine',
         sunElevationDeg: 35,
         sunAzimuthDeg: 140,
@@ -140,6 +149,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'urban-collapse': {
         key: 'urban-collapse',
+        windMps: 2,
         terrainPreset: 'canyon',
         sunElevationDeg: 20,
         sunAzimuthDeg: 95,
@@ -152,6 +162,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'alpine-sar': {
         key: 'alpine-sar',
+        windMps: 11,
         terrainPreset: 'alpine',
         sunElevationDeg: 22,
         sunAzimuthDeg: 160,
@@ -166,6 +177,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'canyon-sar': {
         key: 'canyon-sar',
+        windMps: 2,
         terrainPreset: 'canyon',
         // High sun is the point: it drives hard, high-contrast shadow into the
         // gorge, and deep occlusion is what makes the WebGPU line-of-sight
@@ -192,6 +204,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     // the scenario exists to show.
     'flood-response': {
         key: 'flood-response',
+        windMps: 8,
         terrainPreset: 'alpine',
         sunElevationDeg: 28,
         sunAzimuthDeg: 155,
@@ -204,6 +217,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'coastal-search': {
         key: 'coastal-search',
+        windMps: 14,
         terrainPreset: 'coastal',
         sunElevationDeg: 30,
         sunAzimuthDeg: 210,
@@ -216,6 +230,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'coastal-transit': {
         key: 'coastal-transit',
+        windMps: 6,
         terrainPreset: 'coastal',
         sunElevationDeg: 44,
         sunAzimuthDeg: 175,
@@ -239,6 +254,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'ground-convoy': {
         key: 'ground-convoy',
+        windMps: 3,
         terrainPreset: 'alpine',
         sunElevationDeg: 38,
         sunAzimuthDeg: 130,
@@ -250,6 +266,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'mixed-ground': {
         key: 'mixed-ground',
+        windMps: 3,
         terrainPreset: 'alpine',
         sunElevationDeg: 34,
         sunAzimuthDeg: 145,

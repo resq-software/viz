@@ -8,6 +8,9 @@ import { Water } from 'three/addons/objects/Water.js';
 import { loadTexture } from './assetLoader';
 import { sunDirection, SUN_COLOR, DEFAULT_SUN_ELEVATION_DEG, DEFAULT_SUN_AZIMUTH_DEG } from './lighting';
 import { getLogger } from './log';
+import { prefersReducedMotion } from './reducedMotion';
+import { DEFAULT_WIND_MPS, seaStateForWind, type SeaState } from './seaState';
+import { gateMirrorRender } from './waterMirror';
 
 const log = getLogger('water');
 
@@ -50,6 +53,15 @@ let _shaderFailed = false;
 let _fallbackApplied = false;
 let _fallbackColor = 0x0e2a3d;
 
+/** Default edge length of the square mirror render target, pixels. */
+const MIRROR_SIZE = 512;
+let _mirrorSize = MIRROR_SIZE;
+
+// Kept at module scope like the sun: a preset switch rebuilds the mesh, and the
+// weather must survive it.
+let _sea: SeaState = seaStateForWind(DEFAULT_WIND_MPS);
+let _operatorWind = false;
+
 /**
  * Grid resolution of the water plane when a depth sampler is supplied.
  *
@@ -63,39 +75,24 @@ const SHORE_SEGMENTS = 256;
  *
  * The one number that decides whether a lake reads as a body of water or as
  * spilled paint. Too small and the hard edge this exists to remove comes back;
- * too large and the middle of a shallow lake is see-through.
+ * too large and every sandbar and shallow shelf shows the bed through the sea
+ * as a pale blotch.
  */
-const SHORE_FADE_M = 6.0;
+const SHORE_FADE_M = 2.5;
 
 /** Metres of depth over which the shallow tint gives way to the deep colour. */
 const SHALLOW_DEPTH_M = 22.0;
 
-// The three constants below are deliberately GENTLE, and that is a judgement about
-// where they were verified rather than about what looks best.
-//
-// They were tuned against a headless SwiftShader capture, which is not a faithful
-// preview of this scene: it has no working image-based lighting (a sky-driven PMREM
-// environment renders flat there), so the very sky blow-out these damp is partly an
-// artefact of the capture rather than of the renderer a user has. Values aggressive
-// enough to "fix" the headless image took the lake down to the same olive as the
-// land — worse, on hardware that never had the problem.
-//
-// So each is set just far enough from its neutral value to stop genuine clipping,
-// and no further. The structural fixes in this file — the shore fade and the
-// shallow-water tint — need no such hedging: they are geometry and depth, and they
-// are correct on any renderer. These three are worth a look on real hardware.
+// The reflection constants are set for operator readability, not physics. The
+// Preetham sky near the horizon is several times brighter than the lit land, so
+// an honest grazing-angle mirror turns distant water the same near-white as the
+// sky and the shoreline disappears.
 
-/**
- * Ceiling on the addon's Fresnel reflectance.
- *
- * Just under 1, so distant water keeps a little of its own colour rather than
- * becoming a pure mirror of the sky and clipping through ACES, while the
- * grazing-angle brightening every real body of water shows is untouched.
- */
-const MAX_REFLECTANCE = 0.95;
+/** Ceiling on the addon's Fresnel reflectance, so water keeps its own colour. */
+const MAX_REFLECTANCE = 0.45;
 
 /** How much of the water's body colour is mixed into what it reflects. */
-const REFLECT_TINT = 0.08;
+const REFLECT_TINT = 0.35;
 
 /**
  * Scale on the addon's specular term, whose exponent and strength are baked into
@@ -103,6 +100,26 @@ const REFLECT_TINT = 0.08;
  * sun's glint punches a hole through the surface at this scene's exposure.
  */
 const SPECULAR_SCALE = 0.65;
+
+/**
+ * A lighter, slightly desaturated copy of the deep colour, so every preset's
+ * water keeps its own identity in the shallows.
+ */
+function _shallowColor(deep: THREE.Color): THREE.Color {
+    const hsl = deep.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+    return new THREE.Color().setHSL(
+        hsl.h, hsl.s * 0.75, Math.min(hsl.l * 1.6 + 0.08, 0.5), THREE.SRGBColorSpace,
+    );
+}
+
+/** Push the current sea state into a reflective material, if it has one. */
+function _applySeaState(water: Water): void {
+    // `?.`: the fallback surface is a MeshStandardMaterial with no uniforms.
+    const u = water.material.uniforms;
+    if (u?.['distortionScale']) u['distortionScale'].value = _sea.distortionScale;
+    if (u?.['size']) u['size'].value = _sea.size;
+    if (u?.['uChop']) u['uChop'].value = _sea.chop;
+}
 
 /**
  * Writes each vertex's water depth into an `aDepth` attribute.
@@ -120,7 +137,9 @@ function _attachDepth(
     const depth = new Float32Array(pos.count);
     if (sampler) {
         for (let i = 0; i < pos.count; i++) {
-            const d = waterLevel - sampler(pos.getX(i), pos.getZ(i));
+            // The plane is authored in XY and laid flat by the mesh, so local
+            // +Y is world -Z.
+            const d = waterLevel - sampler(pos.getX(i), -pos.getY(i));
             depth[i] = d > 0 ? d : 0;
         }
     } else {
@@ -152,9 +171,10 @@ function _patchShoreShading(water: Water): void {
 
     mat.uniforms['uShoreFade'] = { value: SHORE_FADE_M };
     mat.uniforms['uShallowDepth'] = { value: SHALLOW_DEPTH_M };
-    // A desaturated, lighter version of the deep colour rather than a fixed
-    // tint, so every preset's water keeps its own identity in the shallows.
-    mat.uniforms['uShallowColor'] = { value: new THREE.Color(0x2f6f7a) };
+    mat.uniforms['uShallowColor'] = {
+        value: _shallowColor(mat.uniforms['waterColor']!.value as THREE.Color),
+    };
+    mat.uniforms['uChop'] = { value: _sea.chop };
     mat.uniforms['uMaxReflect'] = { value: MAX_REFLECTANCE };
     mat.uniforms['uReflectTint'] = { value: REFLECT_TINT };
     mat.uniforms['uSpecular'] = { value: SPECULAR_SCALE };
@@ -172,7 +192,15 @@ function _patchShoreShading(water: Water): void {
     mat.fragmentShader = mat.fragmentShader
         .replace(
             'uniform vec3 waterColor;',
-            'uniform vec3 waterColor;\nuniform float uShoreFade;\nuniform float uShallowDepth;\nuniform vec3 uShallowColor;\nvarying float vDepth;',
+            'uniform vec3 waterColor;\nuniform float uShoreFade;\nuniform float uShallowDepth;\nuniform vec3 uShallowColor;\n'
+            + 'uniform float uChop;\nuniform float uMaxReflect;\nuniform float uReflectTint;\n'
+            + 'uniform float uSpecular;\nvarying float vDepth;',
+        )
+        // Sea state: the addon bakes the normal's horizontal weight at 1.5, and
+        // that, more than ripple size, is what separates a chop from a calm.
+        .replace(
+            'noise.xzy * vec3( 1.5, 1.0, 1.5 )',
+            'noise.xzy * vec3( uChop, 1.0, uChop )',
         )
         // Shallow water is lighter, because less of the column absorbs the light
         // coming back out of it. Without this the shallows are the same near-black
@@ -276,13 +304,11 @@ export function buildWaterMesh(opts: {
     // shoreline that follows the actual coast.
     const segments = opts.depthSampler ? SHORE_SEGMENTS : 1;
     const geo = new THREE.PlaneGeometry(opts.size, opts.size, segments, segments);
-    geo.rotateX(-Math.PI / 2);
     _attachDepth(geo, opts.waterLevel, opts.depthSampler);
 
     const water = new Water(geo, {
-        // 512² reflection (was 256²) — sharper mirror, cheap on a modern GPU.
-        textureWidth:    512,
-        textureHeight:   512,
+        textureWidth:    _mirrorSize,
+        textureHeight:   _mirrorSize,
         waterNormals:    _cachedNormals ?? _normalsPlaceholder,
         // Shared canonical sun so the water's specular glint lands where the
         // visible Sky sun and terrain shadows say it should (see ./lighting).
@@ -295,16 +321,8 @@ export function buildWaterMesh(opts: {
         sunColor:        SUN_COLOR,
         // Caller override kept from main; default is the WIP's deep teal.
         waterColor:      opts.waterColor ?? 0x0e2a3d,
-        // More distortion so the broken-up reflection actually shimmers.
-        distortionScale: 3.6,
         fog:             opts.fog,
     });
-    // `size` sets ripple frequency (normal map tiles every ~103/size world-m).
-    // The addon reads it as a uniform but omits it from its TS options type, so
-    // set it directly. Default 1.0 = ~103 m swells (a mirror at altitude);
-    // 6.0 → ~17 m chop that breaks the reflection into believable surface.
-    const _size = water.material.uniforms['size'];
-    if (_size) _size.value = 6.0;
 
     if (opts.depthSampler) {
         _patchShoreShading(water);
@@ -319,6 +337,20 @@ export function buildWaterMesh(opts: {
         mat.depthWrite = true;
     }
 
+    // `size` sets ripple frequency (the normal map tiles every ~103/size
+    // world-m) and is not in the addon's options type, so it and the rest of
+    // the sea state are written to the uniforms directly.
+    _applySeaState(water);
+    gateMirrorRender(water);
+    water.receiveShadow = true;
+    // Drawn before every other transparent object. Hazard rings, ripples and
+    // wakes do not write depth, so a surface sorted after one paints over it.
+    if (water.material.transparent) water.renderOrder = -1;
+
+    // The mesh is rotated, never the geometry: the addon takes its mirror plane
+    // from the mesh's local +Z, so a flat geometry on an unrotated mesh reflects
+    // about a vertical wall.
+    water.rotation.x = -Math.PI / 2;
     water.position.y = opts.waterLevel;
     _instance = water;
     // Feed the compile-failure fallback: the colour that tints the plain
@@ -414,9 +446,39 @@ export function tickWater(dt: number): void {
         return;
     }
     // The fallback surface is a MeshStandardMaterial with no `time` uniform.
-    if (_fallbackApplied) return;
+    // Rippling water is large-field motion, frozen with the cloud shadows under
+    // reduced motion (WCAG 2.3.3).
+    if (_fallbackApplied || prefersReducedMotion()) return;
     const u = _instance.material.uniforms['time'];
-    if (u) u.value = (u.value as number) + dt;
+    if (u) u.value = (u.value as number) + dt * _sea.timeScale;
+}
+
+/**
+ * Roughen or calm the water to match the wind. Uniforms only.
+ *
+ * @param windMps Wind speed, m/s.
+ * @param source An accepted operator weather command outranks every later
+ *     scenario value for this page session, as it does on the server.
+ */
+export function setWaterWind(windMps: number, source: 'scenario' | 'operator'): void {
+    if (source === 'operator') _operatorWind = true;
+    else if (_operatorWind) return;
+    _sea = seaStateForWind(windMps);
+    if (_instance) _applySeaState(_instance);
+}
+
+/**
+ * Set the mirror render target's edge length, for quality tiers. Applies to the
+ * live surface and to every rebuild.
+ *
+ * @param pixels Positive integer; anything else is ignored.
+ */
+export function setWaterMirrorResolution(pixels: number): void {
+    if (!Number.isInteger(pixels) || pixels <= 0) return;
+    _mirrorSize = pixels;
+    const mirror = _instance?.material.uniforms?.['mirrorSampler']?.value as
+        THREE.Texture | undefined;
+    mirror?.renderTarget?.setSize(pixels, pixels);
 }
 
 /**
