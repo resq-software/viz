@@ -76,6 +76,10 @@ public sealed partial record DockingPlan
     ///     hull can stem bows-on has no heading to be turned to;
     ///   </description></item>
     ///   <item><description>
+    ///     a stand-off circle is left once it is kept a turning radius short of the stand-by
+    ///     point, which a hull that turns wider than its stand-by range does not have;
+    ///   </description></item>
+    ///   <item><description>
     ///     for one way round the berth or the other, the route fits the straight plan's time
     ///     budget and every sample of the water it needs is open.
     ///   </description></item>
@@ -130,6 +134,12 @@ public sealed partial record DockingPlan
 
         double radiusM = Docking.StandOffRadiusM(
             straight.CorridorLengthM, profile, CoordinateFrames.SpeedOverGround(driftEus));
+
+        // A hull that turns wider than its stand-by range has no circle left to keep outside.
+        if (!(radiusM > 0.0))
+        {
+            return straight;
+        }
 
         // The shorter way round first. Dead opposite, either is as short, and the other is tried.
         bool shorter = SurfaceNavigator.ShortestTurnRad(

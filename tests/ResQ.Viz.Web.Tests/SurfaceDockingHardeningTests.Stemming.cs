@@ -264,6 +264,61 @@ public sealed partial class SurfaceDockingHardeningTests
         Docking.StandOffRadiusM(39.0, Hull, 10.0).Should().BeApproximately(97.5 - 12.0, 1e-9);
     }
 
+    /// <summary>A hull that turns wider than its stand-by range has no circle to keep outside, so its berth is left alone.</summary>
+    /// <remarks>
+    /// The stand-off radius is capped a turning radius short of the stand-by point, 97.5 m from
+    /// the berth on a 6.5 m hull, so a 100 m turning radius leaves no radius at all. The plan has
+    /// to come back straight rather than fail validation inside the command.
+    /// </remarks>
+    [Fact]
+    public void A_Hull_Turning_Wider_Than_Its_Stand_By_Range_Is_Left_Straight()
+    {
+        var wide = Hull with { MinTurnRadiusM = 100.0 };
+        var straight = DockingPlan.For(wide, Vector3.Zero, new Vector3(0f, 0f, -GateRangeM));
+
+        var stemming = () => DockingPlan.Stemming(straight, wide, Vector3.Zero, East(1.0), _ => true);
+
+        ReferenceEquals(stemming.Should().NotThrow().Subject, straight).Should().BeTrue();
+    }
+
+    /// <summary>A dock re-issued during an approach is announced when it changes the route the operator was told about, and only then.</summary>
+    /// <remarks>
+    /// The started event is raised on entering the approach, so a dock re-issued while already in
+    /// it raises nothing. That is harmless while every approach is the straight one asked for; a
+    /// route the asset chose for itself must not be taken up, or dropped, unannounced.
+    /// </remarks>
+    [Fact]
+    public void A_Redock_Is_Announced_When_It_Changes_The_Route_And_Only_Then()
+    {
+        var rig = new DockEventRig(new ChangingSea(0.0));
+        var berth = new Vector3(0f, 0f, -GateRangeM);
+
+        rig.StartedAfter(Command(AssetCommandKind.Dock, berth)).Should().ContainSingle()
+            .Which.Message.Should().NotContain("head-to-stream");
+        rig.StartedAfter(Command(AssetCommandKind.Dock, berth)).Should().BeEmpty(
+            "a straight approach re-issued as the same straight approach is not news");
+
+        rig.Water.CurrentEastMps = 1.0;
+        rig.StartedAfter(Command(AssetCommandKind.Dock, berth)).Should().ContainSingle()
+            .Which.Message.Should().Contain("head-to-stream");
+        rig.StartedAfter(Command(AssetCommandKind.Dock, berth) with { HeadingRad = North }).Should().ContainSingle()
+            .Which.Message.Should().NotContain("head-to-stream");
+    }
+
+    /// <summary>A dock re-issued from inside a corridor onto a route is announced as it falls back to the approach.</summary>
+    /// <remarks>25 m from its berth the first plan is in its corridor from the first step.</remarks>
+    [Fact]
+    public void A_Redock_From_The_Corridor_Onto_A_Route_Is_Announced()
+    {
+        var rig = new DockEventRig(new ChangingSea(0.0));
+        rig.StartedAfter(Command(AssetCommandKind.Dock, new Vector3(0f, 0f, -25f)));
+
+        rig.Water.CurrentEastMps = 1.0;
+
+        rig.StartedAfter(Command(AssetCommandKind.Dock, new Vector3(0f, 0f, -GateRangeM))).Should().ContainSingle()
+            .Which.Message.Should().Contain("head-to-stream");
+    }
+
     /// <summary>The turn is decided on the weather at the command, not the weather at the last step.</summary>
     /// <remarks>A paused room changes its weather without stepping its assets.</remarks>
     /// <param name="steppedEastMps">Current as the asset was built.</param>
@@ -382,6 +437,92 @@ public sealed partial class SurfaceDockingHardeningTests
         /// <inheritdoc />
         public EnvironmentSample Sample(Vector3 positionEus, double normalSpacingM) =>
             _still.Sample(positionEus, normalSpacingM) with { SurfaceCurrentEus = East(CurrentEastMps) };
+    }
+
+    /// <summary>A dock re-issued off a route onto a berth inside the corridor is announced, though it never re-enters the approach.</summary>
+    [Fact]
+    public void A_Redock_Off_A_Route_Into_The_Corridor_Is_Announced()
+    {
+        var rig = new DockEventRig(new ChangingSea(1.0));
+        rig.StartedAfter(Command(AssetCommandKind.Dock, new Vector3(0f, 0f, -GateRangeM))).Should().ContainSingle()
+            .Which.Message.Should().Contain("head-to-stream");
+
+        rig.Water.CurrentEastMps = 0.0;
+
+        rig.StartedAfter(Command(AssetCommandKind.Dock, rig.Asset.PositionEus + new Vector3(0f, 0f, -25f)))
+            .Should().ContainSingle()
+            .Which.Message.Should().NotContain("head-to-stream");
+    }
+
+    /// <summary>An attempt that has ended takes its route with it: the next attempt announces as if there had been none.</summary>
+    /// <remarks>
+    /// Compared with a vessel that never routed rather than with a fixed count, so the case pins
+    /// only that the route is not carried over, whatever a dock from inside the corridor raises.
+    /// </remarks>
+    [Fact]
+    public void A_Route_From_An_Ended_Attempt_Is_Not_Carried_Into_The_Next()
+    {
+        var control = new DockEventRig(new ChangingSea(0.0));
+        int expected = control.StartedAfter(Command(AssetCommandKind.Dock, new Vector3(0f, 0f, -25f))).Count;
+
+        var rig = new DockEventRig(new ChangingSea(1.0));
+        rig.StartedAfter(Command(AssetCommandKind.Dock, new Vector3(0f, 0f, -GateRangeM))).Should().ContainSingle()
+            .Which.Message.Should().Contain("head-to-stream");
+        rig.StartedAfter(Command(AssetCommandKind.Stop));
+        rig.Water.CurrentEastMps = 0.0;
+
+        rig.StartedAfter(Command(AssetCommandKind.Dock, rig.Asset.PositionEus + new Vector3(0f, 0f, -25f)))
+            .Should().HaveCount(expected);
+    }
+
+    /// <summary>One vessel on a changing sea, for counting docking started events across re-issued commands.</summary>
+    private sealed class DockEventRig
+    {
+        private long _tick;
+
+        /// <summary>Spawns the vessel at the origin, heading north.</summary>
+        /// <param name="water">Sea the vessel floats on.</param>
+        public DockEventRig(ChangingSea water)
+        {
+            Water = water;
+            Asset = new SurfaceAsset(
+                AssetProfiles.Create(RigId, VehicleClass.SurfaceVessel),
+                SurfaceDynamics.For(Hull),
+                water,
+                Vector3.Zero,
+                North);
+        }
+
+        /// <summary>Sea the vessel floats on, whose current a case may change between commands.</summary>
+        public ChangingSea Water { get; }
+
+        /// <summary>The vessel.</summary>
+        public SurfaceAsset Asset { get; }
+
+        /// <summary>Applies a command, steps half a second, and returns the started events raised.</summary>
+        /// <param name="command">Command to apply; it must be accepted.</param>
+        /// <returns>The docking started events raised over the half second.</returns>
+        public List<AssetEvent> StartedAfter(SimulatedAssetCommand command)
+        {
+            Asset.Apply(command).IsAccepted.Should().BeTrue();
+            var events = new List<AssetEvent>();
+
+            for (int step = 0; step < 30; step++)
+            {
+                var before = Asset.PositionEus;
+                _tick++;
+                Asset.Step(new AssetStepContext(
+                    DeltaSeconds: Dt,
+                    SimulationTimeSeconds: _tick * Dt,
+                    Tick: _tick,
+                    Environment: Water.Sample(before, Hull.FootprintRadiusM),
+                    Peers: [],
+                    Random: new Random(FixedSeed)));
+                events.AddRange(Asset.DrainEvents());
+            }
+
+            return events.FindAll(e => e.Code == Docking.StartedCode);
+        }
     }
 
     /// <summary>Deep water with an east-going current and one patch across the turned route.</summary>
