@@ -101,7 +101,7 @@ public class VizFrameModelsTests
     {
         var drone = new DroneVizState(
             Id: "d", Pos: [0, 0, 0], Rot: [0, 0, 0], Vel: [0, 0, 0],
-            Battery: 100.0, Status: "idle", Armed: false, Vendor: "skydio");
-        drone.Vendor.Should().Be("skydio");
+            Battery: 100.0, Status: "idle", Armed: false, Vendor: "vendor-a");
+        drone.Vendor.Should().Be("vendor-a");
     }
 }

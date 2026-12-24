@@ -284,7 +284,7 @@ describe('SpawnAssetDialog', () => {
     type(h.mount, 'positionX', '0');
     type(h.mount, 'positionY', '25');
     type(h.mount, 'positionZ', '-5');
-    type(h.mount, 'vendor', 'skydio');
+    type(h.mount, 'vendor', 'vendor-a');
     submit(h.mount);
 
     await vi.waitFor(() => expect(h.spawn).toHaveBeenCalledTimes(1));
@@ -296,7 +296,7 @@ describe('SpawnAssetDialog', () => {
     expect(request).toMatchObject({
       vehicleClass: VehicleClass.Multirotor,
       assetId: null,
-      vendor: 'skydio',
+      vendor: 'vendor-a',
     });
     // The all-zero quaternion is "no attitude declared", not a rotation.
     expect((request['pose'] as { orientation: unknown }).orientation)

@@ -1,13 +1,10 @@
 # ResQ Viz
 
-> Real-time 3D coordination for autonomous drone swarms — mesh topology, hazard
-> fusion, and decentralized consensus when infrastructure fails.
+> ResQ Systems builds coordination software to help public-safety agencies
+> manage several drones in one disaster response.
 
-ResQ Viz is the browser-based visualization surface for ResQ Tactical OS, the
-decentralized kinetic operating system for autonomous disaster response. It
-renders a live simulation of a drone swarm — flight dynamics, mesh link
-topology, hazard fields, and terrain — streamed from an ASP.NET Core simulation
-host over SignalR.
+What runs today is a browser-based simulation. Aircraft integration and field
+tests haven't happened yet.
 
 Site root: https://viz.resq.software/
 
@@ -17,7 +14,7 @@ This is a single-route WebGL2 application, not a document site. There are no
 sub-pages to crawl: scenario, camera, and overlay state live in query
 parameters on `/`. Rendering requires WebGL2 and JavaScript.
 
-- [ResQ Viz](https://viz.resq.software/): the live 3D viewer.
+- [ResQ Viz](https://viz.resq.software/): the browser-based 3D simulation.
 
 ## Machine-readable endpoints
 
@@ -34,8 +31,7 @@ and are not part of the public documented surface — they are disallowed in
 
 ## Elsewhere in the ResQ stack
 
-- [ResQ Systems](https://resq.software): the main site — platform, protocol,
-  and research.
+- [ResQ Systems](https://resq.software): the main site.
 - [Documentation](https://docs.resq.software)
 - [Status](https://status.resq.software)
 - [Source](https://github.com/resq-software)

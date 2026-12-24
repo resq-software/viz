@@ -102,15 +102,6 @@ const STATE_COLORS: Record<number, number> = {
 };
 const STATE_FALLBACK_COLOR = 0x95a5a6;
 
-/** Subtle hull tint per integrating-agency vendor, matching the air renderer's
- *  treatment: enough for an agency signature, never enough to be mistaken for
- *  the state colour. */
-const VENDOR_COLORS: Record<string, number> = {
-  skydio: 0xcfd9e6,
-  autel: 0xe6d2d2,
-  anzu: 0xd2e3d6,
-};
-
 const LIGHT_PULSE_HZ = 0.7;
 
 // Shared for the life of the page across every vessel, and therefore
@@ -232,10 +223,9 @@ export class SurfaceRenderer implements IAssetRenderer {
     attitude.add(model);
 
     const owned: THREE.Material[] = [];
-    const hullColor = view.vendor ? (VENDOR_COLORS[view.vendor] ?? HULL_COLOR) : HULL_COLOR;
 
     const topsidesMat = new THREE.MeshStandardMaterial({
-      color: hullColor, metalness: 0.08, roughness: 0.62,
+      color: HULL_COLOR, metalness: 0.08, roughness: 0.62,
     });
     owned.push(topsidesMat);
     const topsides = new THREE.Mesh(_TOPSIDES_GEO, topsidesMat);

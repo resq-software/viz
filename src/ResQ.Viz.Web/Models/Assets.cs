@@ -202,7 +202,7 @@ public record MissionState(
 /// <param name="MobilityModel">Identifier of the motion model driving the asset (e.g. "multirotor", "ackermann", "displacement-hull").</param>
 /// <param name="AgencyId">Owning agency, for multi-agency scenarios. Null when unattributed.</param>
 /// <param name="FleetId">Fleet or group the asset belongs to, for bulk selection and tasking.</param>
-/// <param name="Vendor">Equipment maker, used for vendor-specific visual treatment.</param>
+/// <param name="Vendor">Equipment-maker tag, for display and roster search only.</param>
 /// <param name="Model">Vendor's model designation.</param>
 /// <param name="Capabilities">Everything the asset is declared able to do. Command validation gates on this.</param>
 /// <param name="Dimensions">Physical envelope and mass.</param>

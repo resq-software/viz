@@ -18,9 +18,8 @@ export interface DroneState {
     battery?: number;
     armed?: boolean;
     /**
-     * Optional vendor tag identifying the integrating agency's equipment maker
-     * (e.g. "skydio", "autel", "anzu"). Used for chassis-tint differentiation
-     * in multi-agency scenarios.
+     * Optional vendor tag: an equipment-maker tag supplied by the integrating
+     * agency. Shown in the inspector; it does not change how the drone is drawn.
      */
     vendor?: string;
 }
@@ -138,7 +137,7 @@ export interface VizFrame {
      * Water-surface elevation in metres, as the simulation uses it.
      *
      * Authoritative. The client used to hold its own per-preset and per-scenario
-     * water tables, so `hurricane-melissa` drew water 3 m above where the server
+     * water tables, so `hurricane-landfall` drew water 3 m above where the server
      * floated things and `flood-riverine` 21 m above — a vessel spawned in either
      * sat below the surface it appeared to be on.
      */

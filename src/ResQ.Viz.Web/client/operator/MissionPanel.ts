@@ -139,7 +139,7 @@ export class MissionPanel {
   private _build(mount: HTMLElement): MissionElements {
     const kicker = document.createElement('span');
     kicker.className = 'operator-section-kicker';
-    kicker.textContent = 'Mission';
+    kicker.textContent = 'Simulated mission';
 
     const title = document.createElement('strong');
     title.className = 'operator-mission-title';

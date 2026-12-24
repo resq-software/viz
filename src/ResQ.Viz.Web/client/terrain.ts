@@ -48,7 +48,7 @@ let _waterLevelOverride: number | null = null;
  * fallback is for the window before the first frame arrives, not a parallel
  * source of truth: the scenario water table this used to consult lived only in
  * the browser, so the simulation floated vessels 3 m below the drawn surface in
- * `hurricane-melissa` and 21 m below it in `flood-riverine`.
+ * `hurricane-landfall` and 21 m below it in `flood-riverine`.
  */
 export function activeWaterLevel(): number {
     return _serverSeaLevel ?? _waterLevelOverride ?? _activePreset.waterLevel;

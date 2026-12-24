@@ -132,15 +132,18 @@ describe('AirRenderer chassis', () => {
     expect(visual.heightAboveSurfaceM).toBe(45 - GROUND_ELEVATION_M);
   });
 
-  it('tints the chassis for a known vendor and leaves an unknown one alone', () => {
-    const known = renderer.build(view('d1', { vendor: 'skydio' }), sceneCtx(scene));
-    const unknown = renderer.build(view('d2', { vendor: 'not-a-vendor' }), sceneCtx(scene));
+  it('paints the chassis in the default body colour whatever the vendor tag', () => {
+    const tagged = renderer.build(view('d1', { vendor: 'vendor-a' }), sceneCtx(scene));
+    const other = renderer.build(view('d2', { vendor: 'not-a-vendor' }), sceneCtx(scene));
+    const untagged = renderer.build(view('d3'), sceneCtx(scene));
     const topPlate = (v: AssetVisual): number => {
       const body = v.root.children.find((o) => o.type === 'Group')!;
       const plate = body.children[0] as THREE.Mesh;
       return (plate.material as THREE.MeshStandardMaterial).color.getHex();
     };
-    expect(topPlate(known)).not.toBe(topPlate(unknown));
+    expect(topPlate(tagged)).toBe(0x161b22); // BODY_COLOR
+    expect(topPlate(other)).toBe(0x161b22);
+    expect(topPlate(untagged)).toBe(0x161b22);
   });
 });
 

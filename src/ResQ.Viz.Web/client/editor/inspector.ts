@@ -44,7 +44,7 @@ const DRONE_COMMANDS: ReadonlyArray<{ label: string; cmd: string; title?: string
     { label: 'Hover', cmd: 'hover', title: 'Stop and hold position' },
     { label: 'RTL', cmd: 'rtl', title: 'Return to launch point' },
     { label: 'Land', cmd: 'land', title: 'Descend and land' },
-    { label: 'Auto', cmd: 'auto', title: 'Resume autonomous swarm flight' },
+    { label: 'Auto', cmd: 'auto', title: 'Resume the simulated flight plan' },
 ];
 
 // ─── Pure formatters (exported for unit tests) ──────────────────────────────
@@ -322,7 +322,7 @@ export const SCHEMAS: Readonly<Record<SelectionKind, KindSchema>> = {
         ],
     }),
     detection: defineSchema<DetectionState>({
-        title: 'Detection',
+        title: 'Simulated detection',
         resolve: (id, frame) => frame?.detections?.find(d => d.id === id) ?? null,
         fields: [
             { label: 'type', value: d => fmtStr(d.type) },

@@ -201,7 +201,7 @@ public sealed class GroundScenarioTests
         new ScenarioService(AppConfiguration()).TryRun("mixed-ground", room).Should().BeTrue();
 
         room.GetSnapshot().Select(d => d.Id).Should()
-            .Equal("mg-overwatch-1", "mg-overwatch-2", "mg-relay-1");
+            .Equal("mg-air-1", "mg-air-2", "mg-air-3");
 
         var frame = room.CaptureAssetFrame();
         frame.Descriptors.Should().HaveCount(6);
@@ -238,7 +238,7 @@ public sealed class GroundScenarioTests
         var frame = room.CaptureAssetFrame();
         frame.Descriptors.Where(d => d.Domain == AssetDomain.Ground).Select(d => d.AssetId)
             .Should().Equal("gc-lead", "gc-mid", "gc-tail");
-        room.GetSnapshot().Select(d => d.Id).Should().Equal("gc-overwatch");
+        room.GetSnapshot().Select(d => d.Id).Should().Equal("gc-air");
 
         var lead = SlopeRadAt(room, StateOf(frame, "gc-lead").Pose.Position);
         var tail = SlopeRadAt(room, StateOf(frame, "gc-tail").Pose.Position);
@@ -269,7 +269,7 @@ public sealed class GroundScenarioTests
     [InlineData("sar")]
     [InlineData("multi-agency-sar")]
     [InlineData("wildfire-interface")]
-    [InlineData("hurricane-melissa")]
+    [InlineData("hurricane-landfall")]
     [InlineData("flood-riverine")]
     [InlineData("urban-collapse")]
     [InlineData("alpine-sar")]

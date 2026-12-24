@@ -56,8 +56,8 @@ export interface ScenarioCard {
  * ones carrying hotkeys, so they stay reachable without the best real estate.
  */
 export const SCENARIO_CARDS: ReadonlyMap<string, ScenarioCard> = new Map<string, ScenarioCard>([
-    ['wildfire-interface', { label: 'WILDFIRE', situation: 'Recon ring over a wildland-urban front', count: 5, dom: 'A', group: 'disaster' }],
-    ['hurricane-melissa', { label: 'HURRICANE', situation: 'Storm ISR ring at landfall', count: 6, dom: 'A', group: 'disaster' }],
+    ['wildfire-interface', { label: 'WILDFIRE', situation: 'Survey ring over a wildland-urban front', count: 5, dom: 'A', group: 'disaster' }],
+    ['hurricane-landfall', { label: 'HURRICANE', situation: 'Storm survey ring at landfall', count: 6, dom: 'A', group: 'disaster' }],
     ['flood-riverine', { label: 'RIVER FLOOD', situation: 'Survey pass over an inundated valley', count: 5, dom: 'A', group: 'disaster' }],
     ['urban-collapse', { label: 'URBAN COLLAPSE', situation: 'Structure search over a collapse zone', count: 6, dom: 'A', group: 'disaster' }],
     ['alpine-sar', { label: 'ALPINE SAR', situation: 'Avalanche search on high ground', count: 4, dom: 'A', group: 'disaster' }],
@@ -66,17 +66,17 @@ export const SCENARIO_CARDS: ReadonlyMap<string, ScenarioCard> = new Map<string,
     // multi-DOMAIN. Filing it under `multi` would make that chip mean two
     // different things, and the row's own domain chips would contradict it.
     ['multi-agency-sar', { label: 'MULTI-AGENCY', situation: 'Three agencies, one shared air picture', count: 12, dom: 'A', group: 'disaster', hotkey: '5' }],
-    ['flood-response', { label: 'FLOOD RESCUE', situation: 'Boats and rovers under air overwatch', count: 8, dom: 'AGS', group: 'multi' }],
+    ['flood-response', { label: 'FLOOD RESCUE', situation: 'Boats and rovers with drones overhead', count: 8, dom: 'AGS', group: 'multi' }],
     ['coastal-search', { label: 'COASTAL SEARCH', situation: 'Offshore sweep for a person in water', count: 8, dom: 'AGS', group: 'multi' }],
     ['port-incident', { label: 'PORT INCIDENT', situation: 'Harbor response across three domains', count: 8, dom: 'AGS', group: 'multi' }],
-    ['coastal-transit', { label: 'CHANNEL RUN', situation: 'Surface transit under one air escort', count: 4, dom: 'AS', group: 'multi' }],
+    ['coastal-transit', { label: 'CHANNEL RUN', situation: 'Surface transit with one drone overhead', count: 4, dom: 'AS', group: 'multi' }],
     ['ground-convoy', { label: 'GROUND CONVOY', situation: 'Rover column climbing a graded ascent', count: 4, dom: 'AG', group: 'multi' }],
     ['mixed-ground', { label: 'COMBINED TEAM', situation: 'Rovers and air working one hillside', count: 6, dom: 'AG', group: 'multi' }],
-    ['single', { label: 'SINGLE', situation: 'One drone, the smallest live world', count: 1, dom: 'A', group: 'dev', hotkey: '1' }],
-    ['swarm-5', { label: 'SWARM 5', situation: 'Five-drone formation and mesh drill', count: 5, dom: 'A', group: 'dev', hotkey: '2' }],
-    ['swarm-20', { label: 'SWARM 20', situation: 'Twenty-drone saturation trial', count: 20, dom: 'A', group: 'dev', hotkey: '3' }],
-    ['sar', { label: 'SAR SWEEP', situation: 'Lead, scout and relay in a search box', count: 3, dom: 'A', group: 'dev', hotkey: '4' }],
-    ['link-loss-divergence', { label: 'LINK LOSS', situation: 'Mesh divergence when the link drops', count: 3, dom: 'AGS', group: 'dev' }],
+    ['single', { label: 'SINGLE', situation: 'One drone, the smallest simulated world', count: 1, dom: 'A', group: 'dev', hotkey: '1' }],
+    ['swarm-5', { label: 'FORMATION 5', situation: 'Five-drone formation', count: 5, dom: 'A', group: 'dev', hotkey: '2' }],
+    ['swarm-20', { label: 'SCALE 20', situation: 'Twenty-drone load test', count: 20, dom: 'A', group: 'dev', hotkey: '3' }],
+    ['sar', { label: 'SAR SWEEP', situation: 'Three-drone search', count: 3, dom: 'A', group: 'dev', hotkey: '4' }],
+    ['link-loss-divergence', { label: 'LINK LOSS', situation: '', count: 3, dom: 'AGS', group: 'dev' }],
     ['mixed-load-150', { label: 'LOAD 150', situation: '150 agents, 50 per domain, under load', count: 150, dom: 'AGS', group: 'dev' }],
 ]);
 
@@ -86,7 +86,7 @@ export const SCENARIO_ORDER: readonly string[] = [...SCENARIO_CARDS.keys()];
 /** Sticky heading text per group. */
 export const SCENARIO_GROUP_LABELS: ReadonlyMap<ScenarioGroup, string> = new Map([
     ['disaster', 'Disaster response'],
-    ['multi', 'Multi-domain'],
+    ['multi', 'Mixed vehicles'],
     ['dev', 'Dev & load'],
 ] as const);
 
@@ -162,5 +162,5 @@ export function scenarioSpokenName(card: ScenarioCard): string {
 
 /** Hover context, which doubles as the fallback for a label the rail truncates. */
 export function scenarioTitle(card: ScenarioCard): string {
-    return `${card.label} — ${card.situation}`;
+    return card.situation === '' ? card.label : `${card.label} — ${card.situation}`;
 }

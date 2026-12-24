@@ -95,7 +95,7 @@ export class MiniMap {
         // prohibits a name — WCAG 4.1.2 / axe aria-prohibited-attr). The map is
         // a canvas-drawn radar plot, i.e. an image with a text alternative.
         this._root.setAttribute('role', 'img');
-        this._root.setAttribute('aria-label', 'Swarm mini-map');
+        this._root.setAttribute('aria-label', 'Simulation mini-map');
 
         this._canvas = document.createElement('canvas');
         // Account for devicePixelRatio so the dots render crisp on HiDPI.

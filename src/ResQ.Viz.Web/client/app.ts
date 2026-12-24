@@ -719,7 +719,7 @@ function _renderMissionLoadFailure(): void {
     const mount = operatorShell.mounts.mission;
     const kicker = document.createElement('span');
     kicker.className = 'operator-section-kicker';
-    kicker.textContent = 'Mission';
+    kicker.textContent = 'Simulated mission';
     const title = document.createElement('strong');
     title.textContent = 'Mission controls unavailable';
     const detail = document.createElement('p');
@@ -2045,8 +2045,7 @@ function _ensureAdvancedSafety(): void {
     if (advancedSafety || _advancedSafetyLoading) return;
     if (operatorShell.mode !== 'v2') {
         _setAdvancedStatus(
-            'Advanced / Safety is part of the multi-domain console and is unavailable in '
-            + 'legacy mode.',
+            'Advanced / Safety is unavailable in legacy mode.',
         );
         return;
     }
@@ -2919,24 +2918,20 @@ interface CommsState {
     readonly chip: string;
     /** LINK chip state class: `'comms-up'` | `'comms-cut'` | `'comms-unknown'`. */
     readonly chipClass: string;
-    /** Chip tooltip — spells out both facts in words. */
+    /** Chip tooltip — the simulated link status in words. */
     readonly title: string;
 }
 
 /**
- * Resolve the comms readout from the mesh partition and the backhaul.
+ * Resolve the simulated link readout.
  *
- * **These are two facts, not one, and neither may be answered with the other's
- * value.** A partitioned mesh has split into pieces that cannot hear each other;
- * a fully connected mesh with its backhaul cut is a healthy swarm that nobody
- * outside it can hear. Different incidents, different responses — so they get
- * different wording, and a frame carrying both says both.
+ * The operator is shown the simulated link status only: up, down or not
+ * reported. No wording here describes how the fleet behaves while it is down.
  *
- * **Either fact may be unknown**, and unknown is never rendered as good news:
- * it raises no banner (announcing an all-clear nobody vouched for is the exact
- * failure mode), and it never reads as `UP` on the chip. That is why the chip
- * exists at all: the banner is silent both when the backhaul is up and when it
- * was never reported, and those two must not look the same.
+ * **Unknown is never rendered as good news:** it raises no banner, and it never
+ * reads as `UP` on the chip. That is why the chip exists at all: the banner is
+ * silent both when the link is up and when it was never reported, and those two
+ * must not look the same.
  *
  * Every string it can produce is defined here, so the whole decision is one
  * self-contained unit — which is also what lets the test lift this body out and
@@ -2955,27 +2950,16 @@ function _commsState(
       : isPartitioned === false ? 'whole'
       :                           'unknown';
 
-    // v1 has only the backhaul, and its banner text is unchanged here so a v1
-    // session reads exactly as it always has.
-    const banner =
-        backhaul === 'cut' && partition === 'split'
-            ? 'Mesh partitioned — backhaul link down'
-      : backhaul === 'cut'
-            ? 'Backhaul link down — operating mesh-only'
-      : partition === 'split'
-            ? 'Mesh partitioned — segments cannot reach each other'
-      :       '';
+    // Simulated status only: the banner says the simulated link is down and
+    // nothing about how the fleet behaves while it is.
+    const banner = backhaul === 'cut' ? 'Simulated link down' : '';
 
     const chip = backhaul === 'up' ? 'UP' : backhaul === 'cut' ? 'CUT' : 'UNK';
 
-    const backhaulTitle =
-        backhaul === 'up'  ? 'Backhaul uplink available'
-      : backhaul === 'cut' ? 'Backhaul uplink cut — reachable only over the fleet mesh'
-      :                      'Backhaul uplink not reported by this server';
-    const partitionTitle =
-        partition === 'whole' ? 'mesh reported as one connected segment'
-      : partition === 'split' ? 'mesh reported as partitioned'
-      :                         'mesh connectivity not reported';
+    const title =
+        backhaul === 'up'  ? 'Simulated link: up'
+      : backhaul === 'cut' ? 'Simulated link: down'
+      :                      'Simulated link: not reported';
 
     return {
         backhaul,
@@ -2983,7 +2967,7 @@ function _commsState(
         banner,
         chip,
         chipClass: 'comms-' + backhaul,
-        title: backhaulTitle + ' \u00b7 ' + partitionTitle,
+        title,
     };
 }
 
@@ -3092,12 +3076,12 @@ function _diffAssetRoster(assets: readonly SceneAsset[]): void {
         if (_seenAssetIds.has(asset.view.id)) continue;
         const domain = _domainWord(asset.view.domain);
         _seenAssetIds.set(asset.view.id, domain);
-        eventLog.push(`${asset.view.displayName} · ${domain} online`, { level: 'info', tag: 'FLEET' });
+        eventLog.push(`${asset.view.displayName} · simulated ${domain} asset online`, { level: 'info', tag: 'FLEET' });
     }
     for (const [id, domain] of _seenAssetIds) {
         if (present.has(id)) continue;
         _seenAssetIds.delete(id);
-        eventLog.push(`${id} · ${domain} offline`, { level: 'alert', tag: 'FLEET' });
+        eventLog.push(`${id} · simulated ${domain} asset offline`, { level: 'alert', tag: 'FLEET' });
     }
 }
 

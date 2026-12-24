@@ -6,11 +6,13 @@
 // scenario starts, mesh partitions, detections, etc. pop as one-liners
 // so a viewer without voiceover knows what's happening.
 //
-//     12:03:42  [OP]    Scenario begin · multi-agency-sar
-//     12:03:44  [MESH]  Backhaul link restored
+//     12:03:42  [OP]    Scenario begin · MULTI-AGENCY
+//     12:03:44  [LINK]  Simulated link restored
 //
 // Auto-subscribes to `resq:scenario-start` so ScenarioIntro /
 // MissionChrome / EventLog all fire off the same dispatch.
+
+import { scenarioCardFor } from './scenarioCatalog';
 
 const MAX_ROWS = 8;
 const FADE_MS  = 600;
@@ -25,7 +27,7 @@ interface EventOptions {
 
 const DEFAULT_TAG: Record<EventLevel, string> = {
     info:  'SYS',
-    mesh:  'MESH',
+    mesh:  'LINK',
     sar:   'SAR',
     alert: 'ALERT',
 };
@@ -65,7 +67,7 @@ export class EventLog {
         document.addEventListener('resq:scenario-start', (ev) => {
             const name = (ev as CustomEvent<{ name: string }>).detail?.name;
             if (name) {
-                this.push(`Scenario begin · ${name}`, { level: 'info', tag: 'OP' });
+                this.push(`Scenario begin · ${scenarioCardFor(name).label}`, { level: 'info', tag: 'OP' });
             }
         });
     }
@@ -121,9 +123,9 @@ export class EventLog {
         }
     }
 
-    /** Convenience for mesh partition transitions. */
+    /** Convenience for simulated link transitions. */
     pushPartition(up: boolean): void {
-        this.push(up ? 'Backhaul link restored' : 'Backhaul link lost — mesh only', {
+        this.push(up ? 'Simulated link restored' : 'Simulated link down', {
             level: up ? 'mesh' : 'alert',
         });
     }
@@ -132,7 +134,7 @@ export class EventLog {
      *  `DET  d-003 · survivor` under the SAR level so it picks up the
      *  green accent in the log. */
     pushDetection(droneId: string, type: string): void {
-        this.push(`${droneId} · ${type}`, { level: 'sar', tag: 'DET' });
+        this.push(`${droneId} · simulated ${type}`, { level: 'sar', tag: 'DET' });
     }
 
     /** Convenience for hazard lifecycle transitions. `kind='enter'` fires
@@ -141,7 +143,7 @@ export class EventLog {
     pushHazard(kind: 'enter' | 'exit', type: string): void {
         const verb  = kind === 'enter' ? 'detected' : 'cleared';
         const level: EventLevel = kind === 'enter' ? 'alert' : 'mesh';
-        this.push(`${type} ${verb}`, { level, tag: 'HAZ' });
+        this.push(`simulated ${type} ${verb}`, { level, tag: 'HAZ' });
         // Escalate hazard *entries* to the assertive channel so a screen reader
         // announces the danger immediately. Clear-then-set on the next frame so
         // an identical consecutive hazard type still re-announces (role="alert"
@@ -162,8 +164,8 @@ export class EventLog {
                 if (types.length === 0) return;
                 this._alertEl.textContent =
                     types.length === 1
-                        ? `Hazard: ${types[0]} detected`
-                        : `Hazards: ${types.join(', ')} detected`;
+                        ? `Simulated hazard: ${types[0]} detected`
+                        : `Simulated hazards: ${types.join(', ')} detected`;
             });
         }
     }

@@ -39,7 +39,7 @@ export function kindLabel(kind: SelectionKind): string {
         case 'hazard':
             return 'Hazards';
         case 'detection':
-            return 'Detections';
+            return 'Simulated detections';
         case 'asset':
             // Deliberately not "Vehicles": a fixed relay mast is an asset and is
             // not a vehicle, and the outliner heading has to cover both.

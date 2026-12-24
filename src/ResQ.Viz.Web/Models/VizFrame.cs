@@ -43,10 +43,9 @@ public record VizFrame(
 
 /// <summary>Per-drone visual state in a VizFrame.</summary>
 /// <remarks>
-/// <paramref name="Vendor"/> tags the drone with an integrating agency's
-/// equipment maker (e.g. <c>skydio</c>, <c>autel</c>, <c>anzu</c>) so the
-/// client can render vendor-specific chassis tints in multi-agency scenarios.
-/// Null for scenarios that don't need vendor differentiation.
+/// <paramref name="Vendor"/> is an optional equipment-maker tag supplied by the
+/// integrating agency. The client shows it for display only; it does not change
+/// how the drone is rendered. Null when no vendor is recorded.
 /// </remarks>
 public record DroneVizState(
     string Id,

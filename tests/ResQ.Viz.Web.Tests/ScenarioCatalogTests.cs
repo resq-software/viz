@@ -95,7 +95,7 @@ public sealed partial class ScenarioCatalogTests
             Summary("sar", 3, 0, 0, (VehicleClass.Multirotor, 3)),
             Summary("multi-agency-sar", 12, 0, 0, (VehicleClass.Multirotor, 12)),
             Summary("wildfire-interface", 5, 0, 0, (VehicleClass.Multirotor, 5)),
-            Summary("hurricane-melissa", 6, 0, 0, (VehicleClass.Multirotor, 6)),
+            Summary("hurricane-landfall", 6, 0, 0, (VehicleClass.Multirotor, 6)),
             Summary("flood-riverine", 5, 0, 0, (VehicleClass.Multirotor, 5)),
             Summary("urban-collapse", 6, 0, 0, (VehicleClass.Multirotor, 6)),
             Summary("alpine-sar", 4, 0, 0, (VehicleClass.Multirotor, 4)),
@@ -313,7 +313,7 @@ public sealed partial class ScenarioCatalogTests
         needsSwitch.Should().Equal(
             [
                 "wildfire-interface:ridgeline",
-                "hurricane-melissa:coastal",
+                "hurricane-landfall:coastal",
                 "urban-collapse:canyon",
                 "canyon-sar:canyon",
                 "coastal-search:coastal",

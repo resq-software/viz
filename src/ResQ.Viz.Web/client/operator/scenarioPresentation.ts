@@ -14,17 +14,17 @@ type ScenarioCopy = Omit<ScenarioPresentation, 'environment'>;
 
 const COPY: Readonly<Record<string, ScenarioCopy>> = {
   single: { displayName: 'Single', category: 'Exercise', purpose: 'Single-asset smoke test' },
-  'swarm-5': { displayName: 'Swarm 5', category: 'Exercise', purpose: 'Five-aircraft formation' },
-  'swarm-20': { displayName: 'Swarm 20', category: 'Exercise', purpose: 'Dense swarm coordination' },
-  sar: { displayName: 'SAR', category: 'Response', purpose: 'Lead, scout, and relay search' },
+  'swarm-5': { displayName: 'Formation 5', category: 'Exercise', purpose: 'Five-aircraft formation' },
+  'swarm-20': { displayName: 'Scale 20', category: 'Exercise', purpose: 'Twenty-aircraft load test' },
+  sar: { displayName: 'SAR', category: 'Response', purpose: 'Three-drone search' },
   'multi-agency-sar': {
     displayName: 'Multi-agency SAR', category: 'Response', purpose: 'Three-agency air picture',
   },
   'wildfire-interface': {
-    displayName: 'Wildfire Interface', category: 'Response', purpose: 'Wildland interface fire reconnaissance',
+    displayName: 'Wildfire Interface', category: 'Response', purpose: 'Wildland interface fire survey',
   },
-  'hurricane-melissa': {
-    displayName: 'Hurricane Melissa', category: 'Response', purpose: 'Coastal storm intelligence',
+  'hurricane-landfall': {
+    displayName: 'Hurricane Landfall', category: 'Response', purpose: 'Coastal storm survey',
   },
   'flood-riverine': {
     displayName: 'Riverine Flood', category: 'Response', purpose: 'Flooded-valley survey',
@@ -54,10 +54,10 @@ const COPY: Readonly<Record<string, ScenarioCopy>> = {
     displayName: 'Flood Response', category: 'Mixed domain', purpose: 'Mapping, supply, and ferry response',
   },
   'port-incident': {
-    displayName: 'Port Incident', category: 'Mixed domain', purpose: 'Overwatch, cordon, and sampling',
+    displayName: 'Port Incident', category: 'Mixed domain', purpose: 'Aerial view, cordon, and sampling',
   },
   'link-loss-divergence': {
-    displayName: 'Link-loss Divergence', category: 'Safety', purpose: 'Cross-domain fallback comparison',
+    displayName: 'Link loss', category: 'Safety', purpose: '',
   },
   'mixed-load-150': {
     displayName: 'Mixed Load 150', category: 'Scale', purpose: '150-asset mixed-domain load',

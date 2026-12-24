@@ -65,7 +65,7 @@ public sealed partial class ScenarioCatalogTests
         { "sar", DefaultTerrain },
         { "multi-agency-sar", DefaultTerrain },
         { "wildfire-interface", RidgelineTerrain },
-        { "hurricane-melissa", CoastalTerrain },
+        { "hurricane-landfall", CoastalTerrain },
         { "flood-riverine", DefaultTerrain },
         { "urban-collapse", CanyonTerrain },
         { "alpine-sar", DefaultTerrain },
@@ -103,12 +103,12 @@ public sealed partial class ScenarioCatalogTests
                 "drone-15", "drone-16", "drone-17", "drone-18", "drone-19", "drone-20",
             ]
         },
-        { "sar", ["sar-lead", "sar-scout", "sar-relay"] },
+        { "sar", ["sar-1", "sar-2", "sar-3"] },
         {
             "multi-agency-sar",
             [
-                "skydio-1", "skydio-2", "skydio-3", "skydio-4", "autel-1", "autel-2", "autel-3",
-                "autel-4", "anzu-1", "anzu-2", "anzu-3", "anzu-4",
+                "agency-a-1", "agency-a-2", "agency-a-3", "agency-a-4", "agency-b-1", "agency-b-2",
+                "agency-b-3", "agency-b-4", "agency-c-1", "agency-c-2", "agency-c-3", "agency-c-4",
             ]
         },
         {
@@ -116,10 +116,10 @@ public sealed partial class ScenarioCatalogTests
             ["fire-recon-1", "fire-recon-2", "fire-recon-3", "fire-recon-4", "fire-recon-5"]
         },
         {
-            "hurricane-melissa",
+            "hurricane-landfall",
             [
-                "storm-isr-1", "storm-isr-2", "storm-isr-3", "storm-isr-4", "storm-isr-5",
-                "storm-isr-6",
+                "storm-survey-1", "storm-survey-2", "storm-survey-3", "storm-survey-4",
+                "storm-survey-5", "storm-survey-6",
             ]
         },
         {
@@ -135,19 +135,19 @@ public sealed partial class ScenarioCatalogTests
         {
             "mixed-ground",
             [
-                "mg-overwatch-1", "mg-overwatch-2", "mg-relay-1", "mg-rover-lead",
+                "mg-air-1", "mg-air-2", "mg-air-3", "mg-rover-lead",
                 "mg-rover-track", "mg-rover-scout",
             ]
         },
-        { "ground-convoy", ["gc-overwatch", "gc-lead", "gc-mid", "gc-tail"] },
+        { "ground-convoy", ["gc-air", "gc-lead", "gc-mid", "gc-tail"] },
         {
             "coastal-search",
             [
-                "cs-overwatch-1", "cs-overwatch-2", "cs-relay-1", "cs-shore-rover",
+                "cs-air-1", "cs-air-2", "cs-air-3", "cs-shore-rover",
                 "cs-shore-scout", "cs-vessel-lead", "cs-vessel-tender", "cs-vessel-sweep",
             ]
         },
-        { "coastal-transit", ["ct-overwatch", "ct-lead", "ct-mid", "ct-tail"] },
+        { "coastal-transit", ["ct-air", "ct-lead", "ct-mid", "ct-tail"] },
     };
 
     /// <summary>The presets added to cross the domain seams, and the population each must reach.</summary>

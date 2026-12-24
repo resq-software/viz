@@ -368,7 +368,7 @@ test.describe('operator console — forced legacy', () => {
 
     // Only the v2 *subscription* failed. The hub connection itself is up, and
     // an empty legacy room loads `single` exactly once through the v1 path.
-    await expect(page.locator('#conn-label')).toHaveText('Connected');
+    await expect(page.locator('#conn-label')).toHaveText('Simulation connected');
     await expect(page.locator('#drone-count')).toHaveText('1');
     await expect(page.locator('#drone-select option[value="drone-1"]')).toHaveCount(1);
 

@@ -32,10 +32,9 @@ import { DataFreshness } from '../types';
  * constant changes, this one changes with it.
  */
 export const ADVISORY_NOTICE =
-  'Advisory only. Geometry computed from reported positions extrapolated in a straight '
-  + 'line, assuming neither platform manoeuvres. Not collision avoidance and not a '
-  + 'navigation decision: it is advisory decision support and nothing more. Check the data '
-  + 'age and confidence before relying on it.';
+  'Advisory only. Not collision avoidance and not a navigation decision: it is advisory '
+  + 'decision support and nothing more. Check the data age and confidence before relying '
+  + 'on it.';
 
 /** Descriptive label for an encounter picture. Geometry, not advice: these say
  *  where a contact bears and whether the separation is shrinking, and nothing

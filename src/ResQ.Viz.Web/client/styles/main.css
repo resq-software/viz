@@ -192,6 +192,19 @@ button { font-family: inherit; }
   color: var(--primary-text);
   margin-left: 3px;
 }
+/* Persistent simulation label, stacked under the wordmark so it adds no width
+   to the bar (a side-by-side tag reached the E-STOP at 320px). */
+#hud-logo .hud-logo-sim {
+  display: block;
+  margin-left: 0;
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
 
 #hud-conn {
   display: inline-flex;

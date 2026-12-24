@@ -83,7 +83,7 @@ public partial class V1CompatibilityTests
     {
         var room = CreateRoom();
         room.AddDrone("drone-1", new Vector3(0f, 50f, 0f));
-        room.AddDrone("drone-2", new Vector3(30f, 45f, -10f), vendor: "autel");
+        room.AddDrone("drone-2", new Vector3(30f, 45f, -10f), vendor: "vendor-b");
 
         var builder = new VizFrameBuilder();
         var before = builder.Build(room.GetSnapshot(), simTime: FrameSimTime);

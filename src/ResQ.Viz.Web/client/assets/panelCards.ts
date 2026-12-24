@@ -271,7 +271,6 @@ function linkCard(state: AssetState): PanelCard {
       row('loss', 'Packet loss', ratioPct(link.packetLossRatio)),
       row('signal', 'Signal', num(link.signalDbm, 0, 'dBm')),
       row('quality', 'Link quality', ratioPct(link.signalQuality)),
-      row('mesh', 'Mesh path', link.meshPath && link.meshPath.length > 0 ? link.meshPath.join(' → ') : DASH),
       row('heard', 'Last heard', clockTime(link.lastHeardAt)),
     ],
   };
@@ -347,7 +346,6 @@ function airCard(view: AssetView): PanelCard | null {
       row('wind', 'Wind', `${num(d.windSpeedMps, 1, 'm/s')} towards ${bearing(d.windDirectionRad)}`),
       row('geofence', 'Inside geofence', yesNo(d.isWithinGeofence), d.isWithinGeofence ? 'ok' : 'crit'),
       row('linkloss', 'On link loss', enumLabel(LinkLossBehavior, d.linkLossBehavior)),
-      row('drift', 'Position uncertainty growth', num(d.positionUncertaintyGrowthMps, 2, 'm/s')),
     ],
   };
 }
@@ -379,7 +377,6 @@ function groundCard(view: AssetView): PanelCard | null {
       row('immobile', 'Immobilised', yesNo(d.isImmobilised), d.isImmobilised ? 'crit' : 'ok'),
       row('immobile-why', 'Immobilisation reason', words(d.immobilisationReason)),
       row('linkloss', 'On link loss', enumLabel(LinkLossBehavior, d.linkLossBehavior)),
-      row('drift', 'Position uncertainty growth', num(d.positionUncertaintyGrowthMps, 2, 'm/s')),
     ],
   };
 }
@@ -410,7 +407,6 @@ function surfaceCard(view: AssetView): PanelCard | null {
     row('wind', 'Wind', `${num(d.windSpeedMps, 1, 'm/s')} towards ${bearing(d.windDirectionRad)}`),
     row('mask', 'Inside water mask', yesNo(d.isInsideWaterMask), d.isInsideWaterMask ? 'ok' : 'crit'),
     row('linkloss', 'On link loss', enumLabel(LinkLossBehavior, d.linkLossBehavior)),
-    row('drift', 'Position uncertainty growth', num(d.positionUncertaintyGrowthMps, 2, 'm/s')),
   ];
 
   const keep = d.stationKeep;

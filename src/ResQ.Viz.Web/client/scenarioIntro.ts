@@ -7,31 +7,29 @@
 
 interface IntroCopy {
     title: string;
-    subtitle: string;
+    /** Optional line shown below the title. */
+    subtitle?: string;
     /** Optional kicker shown above the title in DM Mono. */
     kicker?: string;
 }
 
 const COPY: Record<string, IntroCopy> = {
     'multi-agency-sar': {
-        kicker:   'Hurricane response · Unified air picture',
-        title:    'HURRICANE MELISSA',
-        subtitle: '3 Agencies · 12 Drones · 1 Air Picture',
+        kicker:   'Simulation · Hurricane response',
+        title:    'HURRICANE LANDFALL',
+        subtitle: '3 agencies · 12 drones · 1 air picture',
     },
     'swarm-5': {
-        kicker:   'Formation flight · 5 drones',
-        title:    'SWARM DRILL',
-        subtitle: 'Formation integrity · mesh rebuild',
+        kicker:   'Simulation · 5 drones',
+        title:    'FORMATION DRILL',
     },
     'swarm-20': {
-        kicker:   'High-density swarm · 20 drones',
-        title:    'SATURATION TRIAL',
-        subtitle: 'Coordination under load',
+        kicker:   'Simulation · 20 drones',
+        title:    'LOAD TEST',
     },
     sar: {
-        kicker:   'Search and rescue · 3 drones',
+        kicker:   'Simulation · Search and rescue · 3 drones',
         title:    'SAR SWEEP',
-        subtitle: 'Lead · Scout · Relay',
     },
 };
 
@@ -93,8 +91,9 @@ export class ScenarioIntro {
         // doesn't push the title off-center for scenarios that skip the kicker.
         this._kickerEl.textContent   = copy.kicker ?? '';
         this._kickerEl.style.display = copy.kicker ? 'block' : 'none';
-        this._titleEl.textContent    = copy.title;
-        this._subtitleEl.textContent = copy.subtitle;
+        this._titleEl.textContent      = copy.title;
+        this._subtitleEl.textContent   = copy.subtitle ?? '';
+        this._subtitleEl.style.display = copy.subtitle ? 'block' : 'none';
 
         this._el.style.transition = `opacity ${FADE_IN_MS}ms ease-out`;
         this._el.classList.add('visible');

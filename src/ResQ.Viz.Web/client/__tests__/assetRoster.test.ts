@@ -119,7 +119,7 @@ function queuedFrames(): QueuedFrameScheduler {
 
 const ASSETS = [
   rosterAsset('shared', AssetDomain.Air, {
-    displayName: 'Air One', vendor: 'Anzu', agencyId: 'agency-1', fleetId: 'alpha',
+    displayName: 'Air One', vendor: 'Vendor-C', agencyId: 'agency-1', fleetId: 'alpha',
   }),
   rosterAsset('ground-1', AssetDomain.Ground, {
     displayName: 'Ground One', operationalState: OperationalState.Holding,
@@ -298,7 +298,7 @@ describe('AssetRoster filtering and search', () => {
   it('searches only the approved asset and contact fields, trimmed and case-insensitively', () => {
     const h = makeRoster();
     for (const query of [
-      ' shared ', 'AIR ONE', 'anzu', 'multirotor', 'agency-1', 'alpha', 'active',
+      ' shared ', 'AIR ONE', 'vendor-c', 'multirotor', 'agency-1', 'alpha', 'active',
     ]) {
       h.roster.update(input({ query }));
       h.scheduler.flush();

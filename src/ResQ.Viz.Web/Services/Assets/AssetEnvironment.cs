@@ -174,7 +174,7 @@ public static class SeaLevel
     /// premise of the scenario rather than a property of the terrain. They were previously stated
     /// only in the client's own scenario table, so the browser drew water the simulation had never
     /// been told about: a vessel spawned in <c>flood-riverine</c> floated 21 m below the surface it
-    /// appeared to be on, and 3 m below in <c>hurricane-melissa</c>.
+    /// appeared to be on, and 3 m below in <c>hurricane-landfall</c>.
     /// <para>
     /// Only genuine overrides are listed. The client's table also restated four scenarios' preset
     /// levels verbatim, which is how two tables drift — those derive from
@@ -187,7 +187,7 @@ public static class SeaLevel
     public static double ForScenario(string? scenarioKey, string? presetKey) =>
         scenarioKey?.ToLowerInvariant() switch
         {
-            "hurricane-melissa" => 6.0,    // storm surge
+            "hurricane-landfall" => 6.0,   // storm surge
             "flood-riverine" => 18.0,      // risen river
             _ => ForPreset(presetKey),
         };

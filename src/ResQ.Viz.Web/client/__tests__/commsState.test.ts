@@ -16,12 +16,10 @@
 //  2. **Unknown is never rendered as healthy.** An unknown partition raises no
 //     banner and claims no connectivity in words; an unknown backhaul never
 //     reads as `UP`, and never announces a restoration nobody vouched for.
-//  3. **Backhaul-cut and partitioned stay distinguishable.** They are different
-//     incidents with different responses: a partitioned mesh has split into
-//     pieces that cannot hear each other, while a fully connected mesh with its
-//     backhaul cut is a healthy swarm nobody outside it can hear.
-//  4. **v1 behaves exactly as before** — same banner text, same `body.partitioned`
-//     toggle, same ticker transition, driven off the same single mesh flag.
+//  3. **The readout names no comms layer.** Banner and tooltip describe only
+//     the simulated link status, never how the fleet behaves while it is down.
+//  4. **v1 is wired as before** — same `body.partitioned` toggle, same ticker
+//     transition, driven off the same single mesh flag.
 //
 // `app.ts` cannot be imported here — it boots the renderer, opens a SignalR
 // connection and touches WebGL at module scope — so the decision function's body
@@ -95,16 +93,16 @@ const UNREPORTED = (): Comms => comms(null, null);
 // ─── 1. A cut backhaul reaches the operator on v2 ──────────────────────────
 
 describe('a cut backhaul is surfaced on the v2 path', () => {
-    it('raises a banner naming the backhaul', () => {
+    it('raises a banner naming the simulated link', () => {
         const cut = CUT();
         expect(cut.banner).not.toBe('');
-        expect(cut.banner.toLowerCase()).toContain('backhaul');
+        expect(cut.banner.toLowerCase()).toContain('simulated link');
     });
 
     it('shows the cut on the chip, in words and not by colour alone', () => {
         expect(CUT().chip).toBe('CUT');
         expect(CUT().chipClass).toBe('comms-cut');
-        expect(CUT().title.toLowerCase()).toContain('cut');
+        expect(CUT().title.toLowerCase()).toContain('down');
     });
 
     it('feeds the projection\'s backhaul into the code that raises it', () => {
@@ -136,20 +134,20 @@ describe('an unknown partition is never rendered as healthy', () => {
         expect(UNREPORTED().banner).toBe('');
     });
 
-    it('says connectivity was not reported rather than that the mesh is whole', () => {
+    it('keeps connectivity unknown and describes only the simulated link', () => {
         for (const state of [UP(), CUT(), UNREPORTED()]) {
             expect(state.partition).toBe('unknown');
-            expect(state.title).toContain('mesh connectivity not reported');
-            expect(state.title).not.toContain('connected segment');
+            expect(state.title.startsWith('Simulated link:')).toBe(true);
+            expect(state.title.toLowerCase()).not.toContain('mesh');
         }
     });
 
-    it('keeps "provably one segment" available for a server that does compute it', () => {
+    it('keeps a reported partition distinct from an unknown one without naming it', () => {
         // false is a real answer and must stay distinct from null; conflating them
         // is the same mistake in the other direction.
         const whole = comms(false, true);
         expect(whole.partition).toBe('whole');
-        expect(whole.title).toContain('one connected segment');
+        expect(whole.title).toBe('Simulated link: up');
         expect(whole.banner).toBe('');
     });
 
@@ -205,14 +203,13 @@ describe('an unknown partition is never rendered as healthy', () => {
 
 // ─── 3. Two facts, two states ──────────────────────────────────────────────
 
-describe('backhaul-cut and partitioned are distinguishable', () => {
-    const cut   = comms(null, false);   // healthy mesh, nobody outside can hear it
-    const split = comms(true, true);    // mesh in pieces, uplink fine
+describe('the readout names no comms layer', () => {
+    const cut   = comms(null, false);
+    const split = comms(true, true);
 
-    it('gives them different banner wording', () => {
-        expect(cut.banner).not.toBe(split.banner);
-        expect(split.banner.toLowerCase()).toContain('partition');
-        expect(cut.banner.toLowerCase()).not.toContain('partition');
+    it('raises a banner only for a down simulated link', () => {
+        expect(cut.banner).toBe('Simulated link down');
+        expect(split.banner).toBe('');
     });
 
     it('does not answer either question with the other\'s value', () => {
@@ -224,21 +221,21 @@ describe('backhaul-cut and partitioned are distinguishable', () => {
         expect(split.chip).toBe('UP');
     });
 
-    it('reports both when both are true', () => {
+    it('reports a down link when both are true, in words that name no comms layer', () => {
         const both = comms(true, false);
-        expect(both.banner.toLowerCase()).toContain('partition');
-        expect(both.banner.toLowerCase()).toContain('backhaul');
+        expect(both.banner).toBe('Simulated link down');
         expect(both.chip).toBe('CUT');
+        for (const state of [cut, split, both]) {
+            expect(`${state.banner} ${state.title}`.toLowerCase()).not.toMatch(/mesh|backhaul|partition/);
+        }
     });
 });
 
 // ─── 4. The v1 path is untouched ───────────────────────────────────────────
 
 describe('the v1 path behaves exactly as before', () => {
-    it('keeps the banner text a v1 session has always shown', () => {
-        // v1 has one mesh flag and the server sets it from the backhaul kill
-        // switch, so a v1 partition banner has always been a backhaul banner.
-        expect(comms(null, false).banner).toBe('Backhaul link down — operating mesh-only');
+    it('shows the simulated-link banner when a v1 server reports the link down', () => {
+        expect(comms(null, false).banner).toBe('Simulated link down');
         expect(comms(null, true).banner).toBe('');
     });
 

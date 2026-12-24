@@ -80,7 +80,7 @@ describe('inspector schemas', () => {
                 status: 'flying',
                 battery: 88,
                 armed: true,
-                vendor: 'skydio',
+                vendor: 'vendor-a',
             },
         ],
         hazards: [{ id: 'h1', type: 'fire', center: [10, 0, 20], radius: 30 }],
@@ -101,7 +101,7 @@ describe('inspector schemas', () => {
         expect(f['status']).toBe('flying');
         expect(f['armed']).toBe('yes');
         expect(f['battery']).toBe('88%');
-        expect(f['vendor']).toBe('skydio');
+        expect(f['vendor']).toBe('vendor-a');
         expect(f['position']).toBe('1.0 · 2.0 · 3.0');
         expect(f['speed']).toBe('5.0');
     });
