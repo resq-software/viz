@@ -10,6 +10,7 @@ import { OutputPass }      from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass }        from 'three/addons/postprocessing/GTAOPass.js';
 import { hideForAo, maskForBloom } from './passVisibility';
 import { qualityTier, type QualityTier } from './qualityTier';
+import { applyCutoutMsaa, msaaSamplesFor } from './renderPolicy';
 
 /**
  * Resolution the bloom chain renders at, as a fraction of the viewport.
@@ -143,6 +144,7 @@ export class PostFx {
     private _gradePass: ShaderPass;
     private _bloomEnabled = false;
     private _pixelRatio: number;
+    private readonly _tier: QualityTier;
     private _time = 0;
 
     constructor(
@@ -156,6 +158,7 @@ export class PostFx {
         this._renderer = renderer;
         this._scene = scene;
         this._pixelRatio = renderer.getPixelRatio();
+        this._tier = tier;
 
         // ── Bloom composer ─────────────────────────────────────────────────
         // Renders only emissive objects (everything else is black).
@@ -206,12 +209,8 @@ export class PostFx {
 
         this._finalComposer = new EffectComposer(renderer);
         // MSAA. Rendering through a composer loses the canvas's own, so the
-        // colour buffers carry it. Both of them: the passes swap buffers, and
-        // which one the RenderPass draws into depends on which are enabled.
-        // Set on the composer's targets rather than by handing it one, which
-        // would make it read device pixels as CSS pixels.
-        this._finalComposer.renderTarget1.samples = tier.msaaSamples;
-        this._finalComposer.renderTarget2.samples = tier.msaaSamples;
+        // colour buffers carry it.
+        this._applyMsaa(msaaSamplesFor(tier, this._pixelRatio));
         this._finalComposer.addPass(new RenderPass(scene, camera));
         // Ground-truth ambient occlusion on the full lit scene, inserted BEFORE
         // the additive bloom blend so AO deepens crevices without dimming the
@@ -235,6 +234,21 @@ export class PostFx {
         this._finalComposer.addPass(blendPass);
         this._finalComposer.addPass(new OutputPass());
         this._finalComposer.addPass(gradePass);
+    }
+
+    /**
+     * Give the colour buffers this many MSAA samples. Both of them: the passes
+     * swap buffers, and which one the RenderPass draws into depends on which are
+     * enabled. Set on the composer's own targets rather than by handing it one,
+     * which would make it read device pixels as CSS pixels.
+     */
+    private _applyMsaa(samples: number): void {
+        for (const target of [this._finalComposer.renderTarget1, this._finalComposer.renderTarget2]) {
+            if (target.samples === samples) continue;
+            target.samples = samples;
+            // A target already on the GPU keeps its old storage until disposed.
+            target.dispose();
+        }
     }
 
     render(): void {
@@ -266,6 +280,10 @@ export class PostFx {
         const ratio = this._renderer.getPixelRatio();
         if (ratio !== this._pixelRatio) {
             this._pixelRatio = ratio;
+            // Sample count follows density; see ./renderPolicy.
+            const msaaSamples = msaaSamplesFor(this._tier, ratio);
+            this._applyMsaa(msaaSamples);
+            applyCutoutMsaa(this._scene, msaaSamples > 0);
             this._bloomComposer.setPixelRatio(ratio);
             this._finalComposer.setPixelRatio(ratio);
         }

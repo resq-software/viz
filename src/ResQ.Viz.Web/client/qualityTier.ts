@@ -21,7 +21,10 @@
 /** Renderer costs that differ by device class. */
 export interface QualityTier {
     readonly name: 'high' | 'low';
-    /** MSAA samples of the post chain's colour buffers; 0 disables. */
+    /**
+     * MSAA samples of the post chain's colour buffers; 0 disables. Applies
+     * below the pixel ratio in `renderPolicy.ts`, above which there are none.
+     */
     readonly msaaSamples: number;
     /** Ambient occlusion state when the operator has made no choice. */
     readonly ssaoDefault: boolean;
@@ -37,7 +40,7 @@ export interface QualityTier {
 
 /** Desktop renderer. */
 export const HIGH_TIER: QualityTier = {
-    name: 'high', msaaSamples: 4, ssaoDefault: true,
+    name: 'high', msaaSamples: 2, ssaoDefault: true,
     mirrorSize: 512, maxPixelRatio: 2, shadowMapSize: 4096, farAlbedo: true,
 };
 

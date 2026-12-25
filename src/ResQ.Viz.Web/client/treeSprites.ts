@@ -7,7 +7,7 @@
 // camera-facing math, matching how open-world games render vegetation.
 
 import * as THREE from 'three';
-import { qualityTier } from './qualityTier';
+import { deviceMsaaSamples, MSAA_CUTOUT } from './renderPolicy';
 import { prefersReducedMotion } from './reducedMotion';
 
 // ── Cross-billboard geometry ──────────────────────────────────────────────────
@@ -101,7 +101,7 @@ transformed.z += _resqWindSway * uWindAmp * 0.6 * uv.y;
  */
 export function buildBillboardMaterial(
     tex: THREE.CanvasTexture,
-    msaa: boolean = qualityTier().msaaSamples > 0,
+    msaa: boolean = deviceMsaaSamples() > 0,
 ): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({
         map:       tex,
@@ -124,6 +124,8 @@ export function buildBillboardMaterial(
             `#include <begin_vertex>\n${WIND_VERT_BODY}`,
         );
     };
+    // PostFx turns alpha-to-coverage on and off with the sample count.
+    mat.userData[MSAA_CUTOUT] = true;
     // Fixed cache key so every billboard shares one compiled program.
     mat.customProgramCacheKey = () => 'resq-billboard-wind-v1';
     return mat;

@@ -13,10 +13,12 @@ const h = vi.hoisted(() => ({
     onAo: (): void => {},
 }));
 
+interface FakeTarget { samples: number; texture: object; dispose: ReturnType<typeof vi.fn> }
+
 interface FakeComposer {
     passes: Array<{ enabled: boolean; args: unknown[] }>;
-    renderTarget1: { samples: number; texture: object };
-    renderTarget2: { samples: number; texture: object };
+    renderTarget1: FakeTarget;
+    renderTarget2: FakeTarget;
     renderToScreen: boolean;
     render: () => void;
     setSize: ReturnType<typeof vi.fn>;
@@ -26,8 +28,8 @@ interface FakeComposer {
 vi.mock('three/addons/postprocessing/EffectComposer.js', () => ({
     EffectComposer: class {
         passes: unknown[] = [];
-        renderTarget1 = { samples: 0, texture: {} };
-        renderTarget2 = { samples: 0, texture: {} };
+        renderTarget1 = { samples: 0, texture: {}, dispose: vi.fn() };
+        renderTarget2 = { samples: 0, texture: {}, dispose: vi.fn() };
         renderToScreen = true;
         setSize = vi.fn();
         setPixelRatio = vi.fn();
@@ -61,9 +63,10 @@ vi.mock('three/addons/postprocessing/GTAOPass.js', () => ({
 
 import { PostFx } from '../postfx';
 import { HIGH_TIER, LOW_TIER, type QualityTier } from '../qualityTier';
+import { MSAA_CUTOUT } from '../renderPolicy';
 
-function build(tier: QualityTier = HIGH_TIER) {
-    let ratio = 1;
+function build(tier: QualityTier = HIGH_TIER, initialRatio = 1) {
+    let ratio = initialRatio;
     const renderer = {
         shadowMap: { needsUpdate: false },
         getPixelRatio: () => ratio,
@@ -179,12 +182,39 @@ describe('PostFx ambient occlusion', () => {
 });
 
 describe('PostFx resolution', () => {
+    const samples = (c: FakeComposer): number[] => [c.renderTarget1.samples, c.renderTarget2.samples];
+
     it('multisamples both colour buffers on the high tier and neither on the low', () => {
-        const high = build(HIGH_TIER).final;
-        expect([high.renderTarget1.samples, high.renderTarget2.samples]).toEqual([4, 4]);
+        expect(samples(build(HIGH_TIER).final)).toEqual([2, 2]);
         h.composers.length = 0;
-        const low = build(LOW_TIER).final;
-        expect([low.renderTarget1.samples, low.renderTarget2.samples]).toEqual([0, 0]);
+        expect(samples(build(LOW_TIER).final)).toEqual([0, 0]);
+    });
+
+    it('does not multisample a renderer that starts at a high pixel ratio', () => {
+        expect(samples(build(HIGH_TIER, 2).final)).toEqual([0, 0]);
+    });
+
+    it('drops and restores MSAA, tree edges included, as the pixel ratio changes', () => {
+        const t = build();
+        const tree = new THREE.MeshStandardMaterial({ alphaToCoverage: true });
+        tree.userData[MSAA_CUTOUT] = true;
+        t.scene.add(new THREE.Mesh(new THREE.BoxGeometry(), tree));
+        const { renderTarget1, renderTarget2 } = t.final;
+        renderTarget1.dispose.mockClear();
+        renderTarget2.dispose.mockClear();
+
+        t.setRatio(2);
+        t.fx.setSize(800, 600);
+        expect(samples(t.final)).toEqual([0, 0]);
+        // Storage is only re-allocated once a target is disposed.
+        expect(renderTarget1.dispose).toHaveBeenCalledTimes(1);
+        expect(renderTarget2.dispose).toHaveBeenCalledTimes(1);
+        expect(tree.alphaToCoverage).toBe(false);
+
+        t.setRatio(1);
+        t.fx.setSize(800, 600);
+        expect(samples(t.final)).toEqual([2, 2]);
+        expect(tree.alphaToCoverage).toBe(true);
     });
 
     it('follows a changed pixel ratio', () => {
