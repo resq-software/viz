@@ -1130,6 +1130,12 @@ kbd {
   text-align: center;
   letter-spacing: 0.04em;
 }
+/* Short viewport: the full plate would reach under the timeline. */
+@media (max-height: 300px) {
+  #empty-state { padding-top: calc(var(--effective-hud-h) + 8px); }
+  .es-card { gap: 4px; padding-block: 8px; }
+  .es-icon { display: none; }
+}
 
 /* ── Settings panel ─────────────────────────────────────────────────────── */
 
