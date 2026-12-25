@@ -59,12 +59,13 @@ import { setWaterWind, tickWater } from './water';
 import { DEFAULT_WIND_MPS, windForWeatherCommand } from './seaState';
 import { DownwashFx } from './downwash';
 import { loadErodedTerrain } from './erosion';
+import { applyErosionChoice, settleErosionBake } from './erosionControl';
 import { loadHeightmapFromLocation } from './heightmapLoader';
 import { MissionChrome } from './missionChrome';
 import { EventLog } from './eventLog';
 import { MiniMap } from './miniMap';
 import { SensorStatsOverlay } from './sensorStatsOverlay';
-import { apiPost, apiPostJson, apiPostOrWarn } from './api';
+import { apiPost, apiPostJson, apiPostOrWarn, apiDeleteOrWarn } from './api';
 import type { ApiFailure, Result } from './api';
 import { getLogger } from './log';
 // SelectionStore stays static: it is the selection source of truth that legacy
@@ -320,6 +321,7 @@ const operatorActions = new OperatorActions(interactionMode.guard, {
     applyTerrain: key => { _markOperatorOverride(); _switchPreset(key as PresetKey); },
     applyWeather: () => { void _openEnvironmentDialog(); },
     uploadHeightmap: upload => { void _uploadHeightmap(upload); },
+    setTerrainErosion: enabled => { _setErosion(enabled); },
     setBackhaulKilled: killed => {
         // The in-flight guard lives with the request, not with the key that
         // triggers it, so every future caller inherits it.
@@ -1166,15 +1168,20 @@ let _erosionEnabled = settings.get('erosionEnabled');
 const erosionChk = document.getElementById('set-erosion') as HTMLInputElement | null;
 if (erosionChk) erosionChk.checked = _erosionEnabled;
 erosionChk?.addEventListener('change', () => {
-    _erosionEnabled = erosionChk.checked;
-    settings.set('erosionEnabled', _erosionEnabled);
-    if (_erosionEnabled) {
-        void _applyErosion(_currentPresetKey);
-    } else {
-        setHeightmapOverride(null);
-        _rebuildTerrain();
-    }
+    // A bake reshapes the running world, so it takes the live-edge gate.
+    if (!operatorActions.setTerrainErosion(erosionChk.checked).success) erosionChk.checked = _erosionEnabled;
 });
+let _importedDem = false;
+function _setErosion(enabled: boolean): void {
+    _erosionEnabled = enabled;
+    settings.set('erosionEnabled', enabled);
+    applyErosionChoice(enabled, {
+        bake: () => { void _applyErosion(_currentPresetKey); },
+        drawProcedural: () => { setHeightmapOverride(null); _rebuildTerrain(); },
+        clearHost: _clearHostDem,
+    });
+}
+function _clearHostDem(): void { apiDeleteOrWarn('/api/sim/heightmap', 'clear eroded terrain'); }
 
 // Reset button
 settingsReset?.addEventListener('click', () => {
@@ -1305,7 +1312,11 @@ async function _applyErosion(key: PresetKey): Promise<void> {
     if (!ok) return;
     try {
         const sampler = await loadErodedTerrain({ preset: key });
-        if (_erosionEnabled && key === _currentPresetKey) {
+        const settled = settleErosionBake({
+            enabled: _erosionEnabled, importedDem: _importedDem, baked: key, current: _currentPresetKey,
+        });
+        if (settled === 'clear-host') _clearHostDem();
+        if (settled === 'install') {
             setHeightmapOverride(sampler);
             _rebuildTerrain();
             log.info(`eroded terrain installed for '${key}' — mesh rebuilt`);
@@ -1334,6 +1345,8 @@ void (async () => {
     // An explicit URL DEM wins over erosion — disable erosion so the preset
     // switcher doesn't clear the uploaded heightmap out from under it.
     _erosionEnabled = false;
+    _importedDem = true;
+    if (erosionChk) { erosionChk.checked = false; erosionChk.disabled = true; }
     setHeightmapOverride(sampler);
     _switchPreset(_currentPresetKey);
     log.info(`heightmap installed ${sampler.width}×${sampler.height} DEM — terrain rebuilt`);

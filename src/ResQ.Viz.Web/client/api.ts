@@ -393,6 +393,14 @@ export function apiPostOrWarn(path: string, body?: unknown, label?: string): voi
     });
 }
 
+/** Fire-and-forget DELETE with the same timeout and failure log as
+ *  {@link apiPostOrWarn}. */
+export function apiDeleteOrWarn(path: string, label?: string): void {
+    void _catch(() => _fetchLegacyResponse(path, { method: 'DELETE' }, DEFAULT_TIMEOUT_MS)).then(res => {
+        if (!res.success) log.warn(`${label ?? path} failed`, { error: res.error.message });
+    });
+}
+
 // ─── v2 resources (/api/v2/sim/*) ──────────────────────────────────────────
 //
 // The multi-domain surface. Everything below is a *read* of the session's

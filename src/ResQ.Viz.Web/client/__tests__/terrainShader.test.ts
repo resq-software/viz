@@ -114,6 +114,16 @@ describe('biome tint', () => {
         expect(compile('alpine').fragmentShader).not.toContain('_bandShade = mix(1.0,');
     });
 
+    // The tile tint keeps only the biome's hue and the sky fill is blue, so a
+    // pale caprock renders grey.
+    it.each(['c3', 'c4'])('keeps the canyon mesa colour %s a red-brown hue', (name) => {
+        const found = compile('canyon').fragmentShader
+            .match(new RegExp(`vec3 ${name} = vec3\\(([\\d., ]+)\\)`));
+        const [r, g, b] = found![1]!.split(',').map(Number) as [number, number, number];
+        expect(r / g).toBeGreaterThan(1.8);
+        expect(r / b).toBeGreaterThan(5);
+    });
+
     it('lifts only the canyon rock slots, and resets on the next preset', () => {
         const gain = (p: PresetKey): number[] =>
             (compile(p).uniforms['uTierGain']!.value as THREE.Vector3).toArray();

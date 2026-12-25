@@ -66,6 +66,8 @@ export interface OperatorEffects {
     readonly applyWeather: () => void;
     /** Ship a decoded heightmap to the backend. */
     readonly uploadHeightmap: (upload: HeightmapUpload) => void;
+    /** Turn baked hydraulic erosion on or off, in the scene and the host. */
+    readonly setTerrainErosion: (enabled: boolean) => void;
     /** Flip the simulated backhaul uplink. */
     readonly setBackhaulKilled: (killed: boolean) => void;
     /** Send one v1 drone command — click-to-goto, WASD nudge, gizmo release and
@@ -122,6 +124,10 @@ export class OperatorActions {
 
     uploadHeightmap(upload: HeightmapUpload): OperatorActionResult {
         return this._run('environment.heightmap', () => this._effects.uploadHeightmap(upload));
+    }
+
+    setTerrainErosion(enabled: boolean): OperatorActionResult {
+        return this._run('environment.erosion', () => this._effects.setTerrainErosion(enabled));
     }
 
     setBackhaulKilled(killed: boolean): OperatorActionResult {
