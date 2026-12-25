@@ -65,7 +65,7 @@ import { PostFx } from '../postfx';
 import { HIGH_TIER, LOW_TIER, type QualityTier } from '../qualityTier';
 import { MSAA_CUTOUT } from '../renderPolicy';
 
-function build(tier: QualityTier = HIGH_TIER, initialRatio = 1) {
+function build(tier: QualityTier = HIGH_TIER, initialRatio = 1, preload: THREE.Object3D[] = []) {
     let ratio = initialRatio;
     const renderer = {
         shadowMap: { needsUpdate: false },
@@ -74,7 +74,7 @@ function build(tier: QualityTier = HIGH_TIER, initialRatio = 1) {
     const scene = new THREE.Scene();
     const ground = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
     const label = new THREE.Sprite();
-    scene.add(ground, label);
+    scene.add(ground, label, ...preload);
     const fx = new PostFx(
         renderer as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera(), 800, 600, tier);
     const [bloom, final] = h.composers as [FakeComposer, FakeComposer];
@@ -225,5 +225,22 @@ describe('PostFx resolution', () => {
         t.fx.setSize(800, 600);
         expect(t.final.setPixelRatio).toHaveBeenCalledWith(2);
         expect(t.bloom.setPixelRatio).toHaveBeenCalledWith(2);
+    });
+});
+
+describe('PostFx cutout materials', () => {
+    function cutout(alphaToCoverage: boolean): THREE.Mesh {
+        const material = new THREE.MeshBasicMaterial({ alphaToCoverage });
+        material.userData[MSAA_CUTOUT] = true;
+        return new THREE.Mesh(new THREE.PlaneGeometry(), material);
+    }
+
+    it.each([
+        { ratio: 1, before: false, after: true },
+        { ratio: 2, before: true, after: false },
+    ])('matches trees already built to the ratio it is constructed at ($ratio)', ({ ratio, before, after }) => {
+        const tree = cutout(before);
+        build(HIGH_TIER, ratio, [tree]);
+        expect((tree.material as THREE.Material).alphaToCoverage).toBe(after);
     });
 });

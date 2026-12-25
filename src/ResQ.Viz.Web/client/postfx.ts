@@ -210,7 +210,11 @@ export class PostFx {
         this._finalComposer = new EffectComposer(renderer);
         // MSAA. Rendering through a composer loses the canvas's own, so the
         // colour buffers carry it.
-        this._applyMsaa(msaaSamplesFor(tier, this._pixelRatio));
+        const samples = msaaSamplesFor(tier, this._pixelRatio);
+        this._applyMsaa(samples);
+        // The ratio may have changed while this chunk loaded, after materials
+        // were already built for the old one.
+        applyCutoutMsaa(scene, samples > 0);
         this._finalComposer.addPass(new RenderPass(scene, camera));
         // Ground-truth ambient occlusion on the full lit scene, inserted BEFORE
         // the additive bloom blend so AO deepens crevices without dimming the
