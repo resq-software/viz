@@ -12,6 +12,7 @@ import { prefersReducedMotion } from './reducedMotion';
 import { DEFAULT_WIND_MPS, seaStateForWind, type SeaState } from './seaState';
 import { gateMirrorRender } from './waterMirror';
 import { qualityTier } from './qualityTier';
+import { waterLook } from './floodLook';
 
 const log = getLogger('water');
 
@@ -61,6 +62,7 @@ let _mirrorSize: number | null = null;
 // weather must survive it.
 let _sea: SeaState = seaStateForWind(DEFAULT_WIND_MPS);
 let _operatorWind = false;
+let _flood = false;
 
 /**
  * Grid resolution of the water plane when a depth sampler is supplied.
@@ -70,15 +72,8 @@ let _operatorWind = false;
  */
 const SHORE_SEGMENTS = 256;
 
-/**
- * Metres of water over which the surface fades in from the shore.
- *
- * The one number that decides whether a lake reads as a body of water or as
- * spilled paint. Too small and the hard edge this exists to remove comes back;
- * too large and every sandbar and shallow shelf shows the bed through the sea
- * as a pale blotch.
- */
-const SHORE_FADE_M = 2.5;
+/** Depth, metres, past which every part of the water surface is fully opaque. */
+const SHORE_FADE_M = waterLook(false).shoreFadeM;
 
 /** Metres of depth over which the shallow tint gives way to the deep colour. */
 const SHALLOW_DEPTH_M = 22.0;
@@ -87,9 +82,6 @@ const SHALLOW_DEPTH_M = 22.0;
 // Preetham sky near the horizon is several times brighter than the lit land, so
 // an honest grazing-angle mirror turns distant water the same near-white as the
 // sky and the shoreline disappears.
-
-/** Ceiling on the addon's Fresnel reflectance, so water keeps its own colour. */
-const MAX_REFLECTANCE = 0.45;
 
 /**
  * Ceiling on the luminance of what the mirror returns, linear scene radiance.
@@ -101,11 +93,14 @@ const REFLECT_CEILING = 1.0;
 /** How far the reflection is pulled toward the hue of the water. */
 const REFLECT_HUE = 0.4;
 
-/** {@link MAX_REFLECTANCE} for a sight line that skims the surface. */
-const GRAZE_REFLECTANCE = 0.22;
-
 /** Sine of the depression angle under which a sight line starts to count as skimming. */
 const GRAZE_SINE = 0.3;
+
+/** Colour of a flood's waterline, linear scene radiance. */
+const WATERLINE_COLOR = new THREE.Color().setRGB(0.45, 0.56, 0.68);
+
+/** Metres inside the ground's edge at which the sea starts turning to haze. */
+const RIM_HAZE_M = 500;
 
 /** How much of the water's body colour is mixed into what it reflects. */
 const REFLECT_TINT = 0.35;
@@ -134,7 +129,14 @@ function _applySeaState(water: Water): void {
     const u = water.material.uniforms;
     if (u?.['distortionScale']) u['distortionScale'].value = _sea.distortionScale;
     if (u?.['size']) u['size'].value = _sea.size;
-    if (u?.['uChop']) u['uChop'].value = _sea.chop;
+    const look = waterLook(_flood);
+    if (u?.['uChop']) u['uChop'].value = _sea.chop * look.chopScale;
+    if (u?.['uSunBody']) u['uSunBody'].value = look.sunBody;
+    if (u?.['uMaxReflect']) u['uMaxReflect'].value = look.maxReflect;
+    if (u?.['uGrazeReflect']) u['uGrazeReflect'].value = look.grazeReflect;
+    if (u?.['uShallowLift']) u['uShallowLift'].value = look.shallowLift;
+    if (u?.['uShoreFade']) u['uShoreFade'].value = look.shoreFadeM;
+    if (u?.['uWaterline']) u['uWaterline'].value = look.waterlinePx;
 }
 
 /**
@@ -143,6 +145,9 @@ function _applySeaState(water: Water): void {
  * Depth, not height: the shader wants "how much water stands here", which is
  * zero on dry land and grows as the bed falls away. Clamped at zero so terrain
  * standing proud of the water level does not drive the fade negative.
+ *
+ * `aShore` is the same depth left signed, so that its zero crossing between two
+ * vertices falls where the water meets the ground. The waterline is drawn there.
  */
 function _attachDepth(
     geo: THREE.BufferGeometry,
@@ -152,6 +157,7 @@ function _attachDepth(
 ): void {
     const pos = geo.getAttribute('position');
     const depth = new Float32Array(pos.count);
+    const shore = new Float32Array(pos.count);
     if (sampler) {
         for (let i = 0; i < pos.count; i++) {
             // The plane is authored in XY and laid flat by the mesh, so local
@@ -167,18 +173,22 @@ function _attachDepth(
             // deep value there showed as a dashed line of sky along the horizon.
             if (Math.max(Math.abs(x), Math.abs(z)) > bedHalf) d = Math.max(d, SHORE_FADE_M);
             depth[i] = d > 0 ? d : 0;
+            shore[i] = d;
         }
     } else {
         // No sampler: every vertex is "deep", so the fade is a no-op and the
         // surface renders exactly as it did before this existed.
         depth.fill(SHALLOW_DEPTH_M);
+        shore.fill(SHALLOW_DEPTH_M);
     }
     geo.setAttribute('aDepth', new THREE.BufferAttribute(depth, 1));
+    geo.setAttribute('aShore', new THREE.BufferAttribute(shore, 1));
 }
 
 /**
  * Patches the addon's shaders in place to fade the surface out at the shoreline
- * and lift shallow water toward a shallower colour.
+ * and at the world's edge, lift shallow water toward a shallower colour and
+ * draw a flood's waterline.
  *
  * Why patch rather than configure: the addon mixes a Fresnel reflectance
  * between `waterColor` and the mirror sample, and that mix is the whole
@@ -192,31 +202,44 @@ function _attachDepth(
  * Called before the material has ever been compiled, so mutating the shader
  * strings is enough and no recompile has to be forced.
  */
-function _patchShoreShading(water: Water): void {
+function _patchShoreShading(water: Water, groundHalf: number, planeHalf: number): void {
     const mat = water.material as THREE.ShaderMaterial;
 
-    mat.uniforms['uShoreFade'] = { value: SHORE_FADE_M };
+    // Values that differ for a flood are overwritten by _applySeaState.
+    const open = waterLook(false);
+    mat.uniforms['uShoreFade'] = { value: open.shoreFadeM };
+    mat.uniforms['uShallowLift'] = { value: open.shallowLift };
+    mat.uniforms['uSunBody'] = { value: open.sunBody };
+    mat.uniforms['uWaterline'] = { value: open.waterlinePx };
+    mat.uniforms['uLineColor'] = { value: WATERLINE_COLOR };
+    // Haze start, ground edge and plane edge, as distances from the origin along
+    // the longer axis. Out of reach when the ground has no stated edge.
+    mat.uniforms['uRim'] = {
+        value: Number.isFinite(groundHalf)
+            ? new THREE.Vector3(groundHalf - RIM_HAZE_M, groundHalf, planeHalf)
+            : new THREE.Vector3(1e8, 2e8, 3e8),
+    };
     mat.uniforms['uShallowDepth'] = { value: SHALLOW_DEPTH_M };
     mat.uniforms['uShallowColor'] = {
         value: _shallowColor(mat.uniforms['waterColor']!.value as THREE.Color),
     };
     mat.uniforms['uChop'] = { value: _sea.chop };
-    mat.uniforms['uMaxReflect'] = { value: MAX_REFLECTANCE };
+    mat.uniforms['uMaxReflect'] = { value: open.maxReflect };
     mat.uniforms['uReflectTint'] = { value: REFLECT_TINT };
     mat.uniforms['uSpecular'] = { value: SPECULAR_SCALE };
     mat.uniforms['uReflectCeiling'] = { value: REFLECT_CEILING };
     mat.uniforms['uReflectHue'] = { value: REFLECT_HUE };
-    mat.uniforms['uGrazeReflect'] = { value: GRAZE_REFLECTANCE };
+    mat.uniforms['uGrazeReflect'] = { value: open.grazeReflect };
     mat.uniforms['uGrazeSine'] = { value: GRAZE_SINE };
 
     mat.vertexShader = mat.vertexShader
         .replace(
             'uniform float time;',
-            'uniform float time;\nattribute float aDepth;\nvarying float vDepth;',
+            'uniform float time;\nattribute float aDepth;\nattribute float aShore;\nvarying float vDepth;\nvarying float vShore;',
         )
         .replace(
             'mirrorCoord = modelMatrix * vec4( position, 1.0 );',
-            'vDepth = aDepth;\n\t\t\t\t\tmirrorCoord = modelMatrix * vec4( position, 1.0 );',
+            'vDepth = aDepth;\n\t\t\t\t\tvShore = aShore;\n\t\t\t\t\tmirrorCoord = modelMatrix * vec4( position, 1.0 );',
         );
 
     mat.fragmentShader = mat.fragmentShader
@@ -225,7 +248,9 @@ function _patchShoreShading(water: Water): void {
             'uniform vec3 waterColor;\nuniform float uShoreFade;\nuniform float uShallowDepth;\nuniform vec3 uShallowColor;\n'
             + 'uniform float uChop;\nuniform float uMaxReflect;\nuniform float uReflectTint;\n'
             + 'uniform float uSpecular;\nuniform float uReflectCeiling;\nuniform float uReflectHue;\n'
-            + 'uniform float uGrazeReflect;\nuniform float uGrazeSine;\nvarying float vDepth;',
+            + 'uniform float uGrazeReflect;\nuniform float uGrazeSine;\nuniform float uShallowLift;\n'
+            + 'uniform float uSunBody;\nuniform float uWaterline;\nuniform vec3 uLineColor;\nuniform vec3 uRim;\n'
+            + 'varying float vDepth;\nvarying float vShore;',
         )
         // Sea state: the addon bakes the normal's horizontal weight at 1.5, and
         // that, more than ripple size, is what separates a chop from a calm.
@@ -244,7 +269,7 @@ function _patchShoreShading(water: Water): void {
         .replace(
             'vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;',
             'float shoal = 1.0 - clamp( vDepth / uShallowDepth, 0.0, 1.0 );\n'
-            + 'vec3 bodyColor = mix( waterColor, uShallowColor, shoal * shoal );\n'
+            + 'vec3 bodyColor = mix( waterColor, uShallowColor, shoal * shoal * uShallowLift );\n'
             + 'vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * bodyColor;',
         )
         // Corrections to the addon's mix, all about what the far half of a sea
@@ -263,15 +288,30 @@ function _patchShoreShading(water: Water): void {
             + 'vec3 mirrored = reflectionSample * ( uReflectCeiling / max( mirrorLum, uReflectCeiling ) )'
             + ' * mix( vec3( 1.0 ), waterHue, uReflectHue );\n'
             + 'float graze = 1.0 - smoothstep( 0.0, uGrazeSine, eyeDirection.y );\n'
-            + 'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(),'
+            + 'vec3 albedo = mix( ( sunColor * diffuseLight * 0.3 * uSunBody + scatter ) * getShadowMask(),'
             + ' mix( mirrored, bodyColor, uReflectTint ) + specularLight * uSpecular,'
             + ' min( reflectance, mix( uMaxReflect, uGrazeReflect, graze ) ) );',
         )
-        // Fade out as the bed rises to meet the surface, so the plane stops ending
-        // in a hard aliased line against the terrain it intersects.
+        // The edge of the surface, in four parts.
+        // - The fade where the bed rises to meet it, so the plane does not end in
+        //   a hard aliased line against the terrain it intersects.
+        // - No fade at range: a skimming sight line through a faded texel can run
+        //   past the end of the ground and show sky as a pale fleck.
+        // - A flood's waterline, a set number of pixels wide whatever the slope.
+        // - Past the ground, the sea turns to haze and then thins out, so the
+        //   world does not end in a ruled edge against the sky.
         .replace(
             'gl_FragColor = vec4( outgoingLight, alpha );',
-            'gl_FragColor = vec4( outgoingLight, alpha * smoothstep( 0.0, uShoreFade, vDepth ) );',
+            'float edgePx = max( vShore, 0.0 ) / max( fwidth( vShore ), 0.0001 );\n'
+            + 'float line = uWaterline > 0.0 ? 1.0 - smoothstep( uWaterline, uWaterline + 1.0, edgePx ) : 0.0;\n'
+            + 'float farSolid = smoothstep( 600.0, 1500.0, distance ) * step( 0.001, vDepth );\n'
+            + 'float rimDist = max( abs( worldPosition.x ), abs( worldPosition.z ) );\n'
+            + 'vec3 shaded = mix( outgoingLight, uLineColor, line );\n'
+            + '#ifdef USE_FOG\n'
+            + 'shaded = mix( shaded, fogColor, smoothstep( uRim.x, uRim.z, rimDist ) );\n'
+            + '#endif\n'
+            + 'float cover = max( smoothstep( 0.0, uShoreFade, vDepth ), max( farSolid, line ) );\n'
+            + 'gl_FragColor = vec4( shaded, alpha * cover * ( 1.0 - smoothstep( uRim.y, uRim.z, rimDist ) ) );',
         );
 }
 
@@ -372,7 +412,9 @@ export function buildWaterMesh(opts: {
     });
 
     if (opts.depthSampler) {
-        _patchShoreShading(water);
+        _patchShoreShading(
+            water, opts.bedSize === undefined ? Infinity : opts.bedSize / 2, opts.size / 2,
+        );
         // The shore fade writes a varying alpha, which does nothing at all
         // unless the material actually blends. The addon leaves `transparent`
         // false because its own alpha is a constant 1.
@@ -514,6 +556,15 @@ export function setWaterWind(windMps: number, source: 'scenario' | 'operator'): 
     if (source === 'operator') _operatorWind = true;
     else if (_operatorWind) return;
     _sea = seaStateForWind(windMps);
+    if (_instance) _applySeaState(_instance);
+}
+
+/**
+ * Draw the water as a flood, whose extent the operator has to read, or as open
+ * water. Uniforms only, and it survives a rebuild of the mesh.
+ */
+export function setWaterFlood(flood: boolean): void {
+    _flood = flood;
     if (_instance) _applySeaState(_instance);
 }
 

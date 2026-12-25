@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { buildWaterMesh, disposeWaterMesh } from './water';
+import { buildSceneMarkers } from './sceneMarkers';
 import { PRESETS, PresetKey, TerrainPreset, _noise } from './terrainPresets';
 import * as geoCache from './geoCache';
 import { loadTexture } from './assetLoader';
@@ -395,8 +396,7 @@ export class Terrain {
         this._buildGround(scene);
         this._buildWater(scene);
         this._buildObstacles(scene);
-        this._addNorthIndicator(scene);
-        this._addOriginMarker(scene);
+        this._sceneAdd(scene, ...buildSceneMarkers(terrainHeight(0, 0), activeWaterLevel()));
     }
 
     getGroundMesh(): THREE.Mesh | null {
@@ -820,27 +820,6 @@ export class Terrain {
         if (roofs.instanceColor)   roofs.instanceColor.needsUpdate   = true;
         if (windows.instanceColor) windows.instanceColor.needsUpdate = true;
         this._sceneAdd(scene, walls, roofs, windows);
-    }
-
-    // ── Scene markers ──────────────────────────────────────────────────────────
-
-    private _addNorthIndicator(scene: THREE.Scene): void {
-        const h    = terrainHeight(0, 0);
-        const dir  = new THREE.Vector3(0, 0, -1);
-        const orig = new THREE.Vector3(0, h + 1.5, 0);
-        this._sceneAdd(scene, new THREE.ArrowHelper(dir, orig, 55, 0xff4444, 14, 6));
-    }
-
-    private _addOriginMarker(scene: THREE.Scene): void {
-        const y   = terrainHeight(0, 0) + 0.2;
-        const mat = new THREE.LineBasicMaterial({ color: 0x444d56 });
-        const h   = [new THREE.Vector3(-25, y, 0), new THREE.Vector3(25, y, 0)];
-        const v   = [new THREE.Vector3(0, y, -25), new THREE.Vector3(0, y, 25)];
-        this._sceneAdd(
-            scene,
-            new THREE.Line(new THREE.BufferGeometry().setFromPoints(h), mat),
-            new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat),
-        );
     }
 }
 

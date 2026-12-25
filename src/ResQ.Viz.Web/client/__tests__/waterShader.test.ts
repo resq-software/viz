@@ -37,14 +37,20 @@ describe('patched water shader', () => {
     it('applies every rewrite, so a changed addon cannot silently drop one', () => {
         const { vertexShader, fragmentShader } = build();
         expect(vertexShader).toContain('vDepth = aDepth;');
+        expect(vertexShader).toContain('vShore = aShore;');
         for (const fragment of [
             'uniform float uShoreFade;',
-            'mix( waterColor, uShallowColor, shoal * shoal )',
+            'mix( waterColor, uShallowColor, shoal * shoal * uShallowLift )',
             'min( reflectance, mix( uMaxReflect, uGrazeReflect, graze ) )',
             'uReflectCeiling / max( mirrorLum, uReflectCeiling )',
             'mix( vec3( 1.0 ), waterHue, uReflectHue )',
             'mix( mirrored, bodyColor, uReflectTint )',
             'smoothstep( 0.0, uShoreFade, vDepth )',
+            'sunColor * diffuseLight * 0.3 * uSunBody',
+            'mix( outgoingLight, uLineColor, line )',
+            'max( farSolid, line )',
+            'mix( shaded, fogColor, smoothstep( uRim.x, uRim.z, rimDist ) )',
+            '1.0 - smoothstep( uRim.y, uRim.z, rimDist )',
         ]) {
             expect(fragmentShader).toContain(fragment);
         }

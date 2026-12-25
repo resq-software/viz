@@ -55,7 +55,7 @@ import { LoadingOverlay } from './loadingOverlay';
 import { tickWind } from './treeSprites';
 import { setHeightmapOverride, setAntiTile, setServerSeaLevel, tickTerrainClouds } from './terrain';
 import { prefersReducedMotion } from './reducedMotion';
-import { setWaterWind, tickWater } from './water';
+import { setWaterFlood, setWaterWind, tickWater } from './water';
 import { DEFAULT_WIND_MPS, windForWeatherCommand } from './seaState';
 import { DownwashFx } from './downwash';
 import { loadErodedTerrain } from './erosion';
@@ -2581,6 +2581,7 @@ document.addEventListener('resq:scenario-start', (e) => {
         applyScene: (env) => {
             viz.applyEnvironment(env, skyProfileFor(env));
             setWaterWind(env.windMps ?? DEFAULT_WIND_MPS, 'scenario');
+            setWaterFlood(env.flood ?? false);
             _applyPrecipitation(env.precipitation ?? null);
         },
         switchPreset: (key) => _switchPreset(key),

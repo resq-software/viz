@@ -75,6 +75,8 @@ export interface ScenarioEnvironment extends SceneEnvironment {
      * `DEFAULT_WIND_MPS`.
      */
     readonly windMps?: number;
+    /** The scenario is about how far water reaches, so the water draws as a flood. */
+    readonly flood?: boolean;
     /**
      * What falls out of this sky, and how hard.
      *
@@ -136,6 +138,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'flood-riverine': {
         key: 'flood-riverine',
+        flood: true,
         windMps: 9,
         terrainPreset: 'alpine',
         sunElevationDeg: 35,
@@ -204,6 +207,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     // the scenario exists to show.
     'flood-response': {
         key: 'flood-response',
+        flood: true,
         windMps: 8,
         terrainPreset: 'alpine',
         sunElevationDeg: 28,
