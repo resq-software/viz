@@ -289,6 +289,7 @@ describe('ErosionControl with a clear still out', () => {
         clears[0]!(false);
         await settle();
         process.off('unhandledRejection', unhandled);
+        expect(unhandled).not.toHaveBeenCalled();
         expect(fx.load).toHaveBeenCalledOnce();
     });
 });
