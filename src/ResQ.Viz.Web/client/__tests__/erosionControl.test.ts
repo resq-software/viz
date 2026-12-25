@@ -187,6 +187,112 @@ describe('ErosionControl', () => {
     });
 });
 
+describe('ErosionControl with a clear still out', () => {
+    /** A host that applies each request only when the test completes it. */
+    function host() {
+        let ground: string | null = 'eroded';
+        const clears: Array<(ok?: boolean) => void> = [];
+        const bakes: Array<() => void> = [];
+        const state = { preset: 'alpine' };
+        const fx = {
+            load: vi.fn((preset: string) => new Promise<string>((done) => {
+                bakes.push(() => { ground = preset; done(preset); });
+            })),
+            clearHost: vi.fn(() => new Promise<{ success: boolean }>((done, fail) => {
+                clears.push((ok = true) => {
+                    if (!ok) { fail(new Error('dropped')); return; }
+                    ground = null;
+                    done({ success: true });
+                });
+            })),
+            install: vi.fn(),
+        };
+        const erosion = new ErosionControl<string>({
+            ...fx,
+            enabled: true,
+            checkbox: null,
+            persist: () => {},
+            drawProcedural: vi.fn(),
+            alert: () => {},
+            request: () => true,
+            currentPreset: () => state.preset,
+        });
+        return { erosion, fx, clears, bakes, state, ground: () => ground };
+    }
+
+    it('holds the next bake until the host has cleared', async () => {
+        const { erosion, fx, clears, bakes, ground } = host();
+        erosion.set(false);
+        erosion.set(true);
+        await settle();
+        // Without the wait the bake is already out, and may be answered first.
+        bakes.shift()?.();
+        clears[0]!();
+        await settle();
+        bakes.shift()?.();
+        await settle();
+        expect(fx.install).toHaveBeenCalledWith('alpine');
+        expect(ground()).toBe('alpine');
+    });
+
+    it('waits for the clear a late bake triggered, too', async () => {
+        const { erosion, fx, clears, bakes } = host();
+        void erosion.bake('alpine');
+        erosion.set(false);
+        clears[0]!();
+        await settle();
+        bakes[0]!(); // lands while off: a second clear goes out
+        await settle();
+        erosion.set(true);
+        await settle();
+        expect(fx.clearHost).toHaveBeenCalledTimes(2);
+        expect(fx.load).toHaveBeenCalledTimes(1);
+        clears[1]!();
+        await settle();
+        expect(fx.load).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for every clear, including one sent while already waiting', async () => {
+        const { erosion, fx, clears } = host();
+        erosion.set(false);
+        erosion.set(true);
+        erosion.set(false);
+        erosion.set(true);
+        clears[0]!();
+        await settle();
+        expect(fx.load).not.toHaveBeenCalled();
+        clears[1]!();
+        await settle();
+        expect(fx.load).toHaveBeenCalled();
+    });
+
+    it.each([
+        ['switched off again', (t: ReturnType<typeof host>) => { t.erosion.set(false); t.clears[1]!(); }],
+        ['on another preset', (t: ReturnType<typeof host>) => { t.state.preset = 'canyon'; }],
+        ['under an imported DEM', (t: ReturnType<typeof host>) => { t.erosion.adoptImportedDem(); }],
+    ])('drops a waiting bake that is %s by then', async (_name, change) => {
+        const t = host();
+        t.erosion.set(false);
+        t.erosion.set(true);
+        change(t);
+        t.clears[0]!();
+        await settle();
+        expect(t.fx.load).not.toHaveBeenCalled();
+    });
+
+    it('still bakes after a clear that throws', async () => {
+        const { erosion, fx, clears } = host();
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+        erosion.set(false);
+        erosion.set(true);
+        clears[0]!(false);
+        await settle();
+        process.off('unhandledRejection', unhandled);
+        expect(fx.load).toHaveBeenCalledOnce();
+    });
+});
+
 describe('erosion wiring', () => {
     afterEach(() => { vi.unstubAllGlobals(); });
 

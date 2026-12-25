@@ -82,6 +82,8 @@ export class ErosionControl<S> {
     private _enabled: boolean;
     private _importedDem = false;
     private _live = true;
+    /** Settles when every host clear sent so far has answered; null if none is out. */
+    private _clearing: Promise<void> | null = null;
 
     constructor(private readonly _deps: ErosionControlDeps<S>) {
         this._enabled = _deps.enabled;
@@ -103,7 +105,7 @@ export class ErosionControl<S> {
         applyErosionChoice(enabled, {
             bake: () => { void this.bake(this._deps.currentPreset()); },
             drawProcedural: this._deps.drawProcedural,
-            clearHost: () => { void this._clearHost(); },
+            clearHost: () => { void this._startClear(); },
         });
     }
 
@@ -113,6 +115,12 @@ export class ErosionControl<S> {
      */
     async bake(preset: string): Promise<void> {
         if (!this._enabled) return;
+        // A bake sent while a DELETE is out can install first and then be
+        // cleared by it, so wait, then ask again whether this bake is wanted.
+        if (this._clearing !== null) {
+            while (this._clearing !== null) await this._clearing;
+            if (!this._enabled || preset !== this._deps.currentPreset()) return;
+        }
         try {
             const grid = await this._deps.load(preset);
             if (grid === null) return;
@@ -120,7 +128,7 @@ export class ErosionControl<S> {
                 enabled: this._enabled, importedDem: this._importedDem,
                 baked: preset, current: this._deps.currentPreset(),
             });
-            if (settled === 'clear-host') await this._clearHost();
+            if (settled === 'clear-host') await this._startClear();
             if (settled === 'install') {
                 this._deps.install(grid);
                 log.info(`eroded terrain installed for '${preset}' — mesh rebuilt`);
@@ -144,6 +152,16 @@ export class ErosionControl<S> {
     setLive(live: boolean): void {
         this._live = live;
         this._syncCheckbox();
+    }
+
+    private _startClear(): Promise<void> {
+        const clear = this._clearHost();
+        // allSettled: a clear that throws must not block every later bake.
+        const all: Promise<void> = Promise.allSettled([this._clearing, clear]).then(() => {
+            if (this._clearing === all) this._clearing = null;
+        });
+        this._clearing = all;
+        return clear;
     }
 
     private async _clearHost(): Promise<void> {
