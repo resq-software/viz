@@ -34,6 +34,7 @@
 
 import * as THREE from 'three';
 
+import { asHudLabel } from '../../hudLayer';
 import { activeWaterLevel, terrainHeight } from '../../terrain';
 import { CoordinateFrame, DataFreshness, TrackClassification } from '../types';
 import type { ExternalTrackState } from '../types';
@@ -71,6 +72,8 @@ const LABEL_CANVAS_H = 168;
 const LABEL_WIDTH_M = 30;
 const LABEL_HEIGHT_M = 9.8;
 const LABEL_LIFT_M = 11;
+/** Smallest plate on screen, CSS px; type as large as an asset label's. */
+const LABEL_MIN_PX = 28;
 
 /** Contact palette. Deliberately not the asset operational-state palette: a
  *  track's colour reports how old the observation is, never what the contact is
@@ -374,7 +377,7 @@ export class TrackOverlay {
     }
 
     const glyphMat = new THREE.LineBasicMaterial({
-      color: FRESH_COLOR, transparent: true, opacity: 0.95, depthWrite: false,
+      color: FRESH_COLOR, transparent: true, opacity: 0.95, depthWrite: false, fog: false,
     });
     const glyph = new THREE.LineSegments(glyphGeometry(track.classification), glyphMat);
     glyph.renderOrder = 3;
@@ -392,7 +395,7 @@ export class TrackOverlay {
     const aux = new THREE.LineSegments(
       auxGeo,
       new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false,
+        vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, fog: false,
       }),
     );
     aux.frustumCulled = false;
@@ -409,10 +412,11 @@ export class TrackOverlay {
     labelTex.magFilter = THREE.LinearFilter;
     labelTex.generateMipmaps = false;
     const labelMat = new THREE.SpriteMaterial({
-      map: labelTex, transparent: true, depthTest: false,
+      map: labelTex, transparent: true,
     });
     const label = new THREE.Sprite(labelMat);
     label.scale.set(LABEL_WIDTH_M, LABEL_HEIGHT_M, 1);
+    asHudLabel(label, LABEL_MIN_PX);
     makeUnpickable(label);
     this._scene.add(label);
 

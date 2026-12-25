@@ -134,6 +134,7 @@ function effectSpies(): { effects: OperatorEffects; calls: string[] } {
             applyTerrain: record('applyTerrain'),
             applyWeather: record('applyWeather'),
             uploadHeightmap: record('uploadHeightmap'),
+            setTerrainErosion: record('setTerrainErosion'),
             setBackhaulKilled: record('setBackhaulKilled'),
             commandDrone: record('commandDrone'),
         },
@@ -154,6 +155,7 @@ function driveEveryAction(actions: OperatorActions): void {
     actions.applyTerrain('alpine');
     actions.applyWeather();
     actions.uploadHeightmap(HEIGHTMAP);
+    actions.setTerrainErosion(true);
     actions.setBackhaulKilled(true);
     actions.commandDrone('uav-1', { type: 'goto', target: [1, 2, 3] });
 }
@@ -173,6 +175,7 @@ describe('OperatorActions', () => {
             'applyTerrain:["alpine"]',
             'applyWeather',
             `uploadHeightmap:[${JSON.stringify(HEIGHTMAP)}]`,
+            'setTerrainErosion:[true]',
             'setBackhaulKilled:[true]',
             'commandDrone:["uav-1",{"type":"goto","target":[1,2,3]}]',
         ]);

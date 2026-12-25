@@ -70,6 +70,14 @@ export interface ScenarioEnvironment extends SceneEnvironment {
     readonly skyModel: SkyModel;
     readonly defaultCameraPreset: CameraPresetKey;
     /**
+     * Wind the water surface shows, m/s. Presentation only: no frame carries
+     * wind and a scenario does not set the server's. Absent means
+     * `DEFAULT_WIND_MPS`.
+     */
+    readonly windMps?: number;
+    /** The scenario is about how far water reaches, so the water draws as a flood. */
+    readonly flood?: boolean;
+    /**
      * What falls out of this sky, and how hard.
      *
      * Optional, and absent means clear — which matters for cost as much as for
@@ -102,13 +110,14 @@ export interface ScenarioEnvironment extends SceneEnvironment {
 export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>> = {
     'wildfire-interface': {
         key: 'wildfire-interface',
+        windMps: 12,
         terrainPreset: 'ridgeline',
         sunElevationDeg: 12,
         sunAzimuthDeg: 285,
         skyModel: 'smoke',
         fogColor: 0xd98a55,
         fogDensity: 0.00022,
-        toneMappingExposure: 0.95,
+        toneMappingExposure: 1.55,
         // Framed away from the 285° sun: low sun straight down the barrel
         // silhouettes the ridge and hides the relief the scenario is about.
         defaultCameraPreset: 'survey',
@@ -116,18 +125,21 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'hurricane-melissa': {
         key: 'hurricane-melissa',
+        windMps: 33,
         terrainPreset: 'coastal',
         sunElevationDeg: 6,
         sunAzimuthDeg: 200,
         skyModel: 'overcast',
         fogColor: 0x5c6d78,
         fogDensity: 0.00035,
-        toneMappingExposure: 1.15,
+        toneMappingExposure: 1.8,
         defaultCameraPreset: 'survey',
         precipitation: { kind: 'rain', intensity: 1.0 },
     },
     'flood-riverine': {
         key: 'flood-riverine',
+        flood: true,
+        windMps: 9,
         terrainPreset: 'alpine',
         sunElevationDeg: 35,
         sunAzimuthDeg: 140,
@@ -140,18 +152,20 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'urban-collapse': {
         key: 'urban-collapse',
+        windMps: 2,
         terrainPreset: 'canyon',
         sunElevationDeg: 20,
         sunAzimuthDeg: 95,
         skyModel: 'dust',
         fogColor: 0xa89c8e,
         fogDensity: 0.00028,
-        toneMappingExposure: 1.05,
+        toneMappingExposure: 1.2,
         defaultCameraPreset: 'survey',
         precipitation: { kind: 'ash', intensity: 0.45 },
     },
     'alpine-sar': {
         key: 'alpine-sar',
+        windMps: 11,
         terrainPreset: 'alpine',
         sunElevationDeg: 22,
         sunAzimuthDeg: 160,
@@ -166,6 +180,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'canyon-sar': {
         key: 'canyon-sar',
+        windMps: 2,
         terrainPreset: 'canyon',
         // High sun is the point: it drives hard, high-contrast shadow into the
         // gorge, and deep occlusion is what makes the WebGPU line-of-sight
@@ -175,7 +190,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
         skyModel: 'clear',
         fogColor: 0xd9b98a,
         fogDensity: 0.00010,
-        toneMappingExposure: 1.0,
+        toneMappingExposure: 1.2,
         defaultCameraPreset: 'survey',
     },
     // ── Multi-domain presets ────────────────────────────────────────────
@@ -192,18 +207,21 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     // the scenario exists to show.
     'flood-response': {
         key: 'flood-response',
+        flood: true,
+        windMps: 8,
         terrainPreset: 'alpine',
         sunElevationDeg: 28,
         sunAzimuthDeg: 155,
         skyModel: 'overcast',
         fogColor: 0x8e9aa2,
         fogDensity: 0.00016,
-        toneMappingExposure: 1.05,
+        toneMappingExposure: 1.5,
         defaultCameraPreset: 'survey',
         precipitation: { kind: 'rain', intensity: 0.5 },
     },
     'coastal-search': {
         key: 'coastal-search',
+        windMps: 14,
         terrainPreset: 'coastal',
         sunElevationDeg: 30,
         sunAzimuthDeg: 210,
@@ -216,6 +234,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'coastal-transit': {
         key: 'coastal-transit',
+        windMps: 6,
         terrainPreset: 'coastal',
         sunElevationDeg: 44,
         sunAzimuthDeg: 175,
@@ -233,12 +252,13 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
         skyModel: 'smoke',
         fogColor: 0xb08c6a,
         fogDensity: 0.00026,
-        toneMappingExposure: 0.98,
+        toneMappingExposure: 1.3,
         defaultCameraPreset: 'survey',
         precipitation: { kind: 'ash', intensity: 0.35 },
     },
     'ground-convoy': {
         key: 'ground-convoy',
+        windMps: 3,
         terrainPreset: 'alpine',
         sunElevationDeg: 38,
         sunAzimuthDeg: 130,
@@ -250,6 +270,7 @@ export const SCENARIO_ENVIRONMENTS: Readonly<Record<string, ScenarioEnvironment>
     },
     'mixed-ground': {
         key: 'mixed-ground',
+        windMps: 3,
         terrainPreset: 'alpine',
         sunElevationDeg: 34,
         sunAzimuthDeg: 145,

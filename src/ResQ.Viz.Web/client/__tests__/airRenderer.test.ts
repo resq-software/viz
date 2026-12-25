@@ -17,6 +17,7 @@
 
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isReflectionOverlay } from '../waterMirror';
 
 /** Flat ground, so height-above-surface is exact rather than terrain-dependent. */
 const GROUND_ELEVATION_M = 5;
@@ -118,6 +119,11 @@ describe('AirRenderer chassis', () => {
     // Body plates, arms, motors, rotors, nav lights, gear, LED.
     expect(meshCount(visual.root)).toBeGreaterThan(20);
     expect(renderer.entryCount).toBe(1);
+  });
+
+  it('marks its root airborne, so the water does not mirror it', () => {
+    const visual = renderer.build(view('d1'), sceneCtx(scene));
+    expect(isReflectionOverlay(visual.root)).toBe(true);
   });
 
   it('declares a ring and label footprint for the manager to size against', () => {
@@ -273,6 +279,7 @@ describe('AirRenderer motion and ground cues', () => {
       (o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.type === 'RingGeometry',
     ) as THREE.Mesh;
     expect(ring.visible).toBe(false);
+    expect((ring.material as THREE.MeshBasicMaterial).fog).toBe(false);
 
     renderer.applyPresentation(visual, {
       sensorFootprint: true,

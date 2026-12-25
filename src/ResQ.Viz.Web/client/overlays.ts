@@ -64,7 +64,7 @@ export class OverlayManager {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(this._formPositions, 3));
         geo.setDrawRange(0, 0);
-        const mat = new THREE.LineBasicMaterial({ color: 0x44aaff, transparent: true, opacity: 0.35 });
+        const mat = new THREE.LineBasicMaterial({ color: 0x44aaff, transparent: true, opacity: 0.35, fog: false });
         this._formLines = new THREE.LineSegments(geo, mat);
         this._formLines.frustumCulled = false;
         this._formLines.visible = this._showFormation;
@@ -112,6 +112,10 @@ export class OverlayManager {
                     y: new THREE.ArrowHelper(_Y_POS, new THREE.Vector3(), 1, 0x44ff44, 4, 2),
                     z: new THREE.ArrowHelper(_Z_POS, new THREE.Vector3(), 1, 0x4488ff, 4, 2),
                 };
+                for (const arrow of [axes.x, axes.y, axes.z]) {
+                    (arrow.line.material as THREE.LineBasicMaterial).fog = false;
+                    (arrow.cone.material as THREE.MeshBasicMaterial).fog = false;
+                }
                 this._scene.add(axes.x, axes.y, axes.z);
                 this._velArrows.set(d.id, axes);
             }
@@ -210,6 +214,7 @@ export class OverlayManager {
             color: HALO_COLOR,
             transparent: true,
             opacity: 0.4,
+            fog: false,
         });
         const line = new THREE.Line(geo, mat);
         line.rotation.x = -Math.PI / 2;

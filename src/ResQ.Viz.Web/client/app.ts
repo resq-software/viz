@@ -55,15 +55,17 @@ import { LoadingOverlay } from './loadingOverlay';
 import { tickWind } from './treeSprites';
 import { setHeightmapOverride, setAntiTile, setServerSeaLevel, tickTerrainClouds } from './terrain';
 import { prefersReducedMotion } from './reducedMotion';
-import { tickWater } from './water';
+import { setWaterFlood, setWaterWind, tickWater } from './water';
+import { DEFAULT_WIND_MPS, windForWeatherCommand } from './seaState';
 import { DownwashFx } from './downwash';
 import { loadErodedTerrain } from './erosion';
+import { ErosionControl } from './erosionControl';
 import { loadHeightmapFromLocation } from './heightmapLoader';
 import { MissionChrome } from './missionChrome';
 import { EventLog } from './eventLog';
 import { MiniMap } from './miniMap';
 import { SensorStatsOverlay } from './sensorStatsOverlay';
-import { apiPost, apiPostJson, apiPostOrWarn } from './api';
+import { apiPost, apiPostJson, apiPostOrWarn, apiDelete } from './api';
 import type { ApiFailure, Result } from './api';
 import { getLogger } from './log';
 // SelectionStore stays static: it is the selection source of truth that legacy
@@ -319,6 +321,7 @@ const operatorActions = new OperatorActions(interactionMode.guard, {
     applyTerrain: key => { _markOperatorOverride(); _switchPreset(key as PresetKey); },
     applyWeather: () => { void _openEnvironmentDialog(); },
     uploadHeightmap: upload => { void _uploadHeightmap(upload); },
+    setTerrainErosion: enabled => { erosion.set(enabled); },
     setBackhaulKilled: killed => {
         // The in-flight guard lives with the request, not with the key that
         // triggers it, so every future caller inherits it.
@@ -1159,21 +1162,22 @@ downwashChk?.addEventListener('change', () => {
     downwashFx.setEnabled(v);
 });
 
-// Hydraulic-erosion terrain (server-baked DEM). `_applyErosion` / `_rebuildTerrain`
-// are hoisted function declarations defined below near the preset switcher.
-let _erosionEnabled = settings.get('erosionEnabled');
-const erosionChk = document.getElementById('set-erosion') as HTMLInputElement | null;
-if (erosionChk) erosionChk.checked = _erosionEnabled;
-erosionChk?.addEventListener('change', () => {
-    _erosionEnabled = erosionChk.checked;
-    settings.set('erosionEnabled', _erosionEnabled);
-    if (_erosionEnabled) {
-        void _applyErosion(_currentPresetKey);
-    } else {
-        setHeightmapOverride(null);
-        _rebuildTerrain();
-    }
+// Hydraulic-erosion terrain (server-baked DEM). `_rebuildTerrain` and friends
+// are hoisted declarations below, near the preset switcher.
+const erosion = new ErosionControl<Awaited<ReturnType<typeof loadErodedTerrain>>>({
+    enabled: settings.get('erosionEnabled'),
+    checkbox: document.getElementById('set-erosion') as HTMLInputElement | null,
+    request: enabled => operatorActions.setTerrainErosion(enabled).success,
+    persist: enabled => { settings.set('erosionEnabled', enabled); },
+    currentPreset: () => _currentPresetKey,
+    // The bake endpoint is room-scoped, so it needs the session cookie.
+    load: async preset => await _ensureSessionReady() ? loadErodedTerrain({ preset }) : null,
+    install: sampler => { setHeightmapOverride(sampler); _rebuildTerrain(); },
+    drawProcedural: () => { setHeightmapOverride(null); _rebuildTerrain(); },
+    clearHost: () => apiDelete('/api/sim/heightmap'),
+    alert: message => { eventLog.push(message, { level: 'alert' }); },
 });
+interactionMode.subscribe(value => { erosion.setLive(value === 'live'); });
 
 // Reset button
 settingsReset?.addEventListener('click', () => {
@@ -1217,7 +1221,7 @@ function _applyPresetLocally(key: PresetKey, waterLevelOverride?: number): void 
     _currentPresetKey = key;
     // Drop any previous preset's eroded DEM so the new preset builds from its
     // own procedural shape; the eroded version swaps back in asynchronously.
-    if (_erosionEnabled) setHeightmapOverride(null);
+    if (erosion.enabled) setHeightmapOverride(null);
     terrain.dispose(viz.scene);
     terrain = new Terrain(viz.scene, key, waterLevelOverride);
     const p = PRESETS[key];
@@ -1228,7 +1232,7 @@ function _applyPresetLocally(key: PresetKey, waterLevelOverride?: number): void 
         el.classList.toggle('active', active);
         el.setAttribute('aria-pressed', String(active));
     });
-    if (_erosionEnabled) void _applyErosion(key);
+    void erosion.bake(key);
 }
 
 /** Tells the backend so drone physics clamp to the terrain the viz is drawing. */
@@ -1277,6 +1281,9 @@ async function _applyOperatorWeather(
     });
     if (result.success) _markOperatorOverride();
     else log.warn('operator weather request failed', { error: _failureMessage(result.error) });
+    if (result.success) {
+        setWaterWind(windForWeatherCommand(command.mode, command.windSpeed), 'operator');
+    }
     return result;
 }
 
@@ -1292,27 +1299,8 @@ function _rebuildTerrain(): void {
     terrain = new Terrain(viz.scene, _currentPresetKey);
 }
 
-/** Fetch the server-eroded DEM for `key`, install it, and rebuild the mesh.
- *  Needs the session cookie (endpoint is room-scoped). No-ops if erosion was
- *  toggled off or the preset changed during the async bake/fetch. */
-async function _applyErosion(key: PresetKey): Promise<void> {
-    if (!_erosionEnabled) return;
-    const ok = await _ensureSessionReady();
-    if (!ok) return;
-    try {
-        const sampler = await loadErodedTerrain({ preset: key });
-        if (_erosionEnabled && key === _currentPresetKey) {
-            setHeightmapOverride(sampler);
-            _rebuildTerrain();
-            log.info(`eroded terrain installed for '${key}' — mesh rebuilt`);
-        }
-    } catch (err) {
-        log.warn('eroded terrain load failed; keeping procedural', { err });
-    }
-}
-
 // Kick the initial erosion bake for the default preset (cached server-side).
-if (_erosionEnabled) void _applyErosion(_currentPresetKey);
+void erosion.bake(_currentPresetKey);
 
 // ─── Heightmap import (optional real-world DEM source) ─────────────────────
 // Enabled via URL params:
@@ -1329,7 +1317,7 @@ void (async () => {
     if (!sampler) return;
     // An explicit URL DEM wins over erosion — disable erosion so the preset
     // switcher doesn't clear the uploaded heightmap out from under it.
-    _erosionEnabled = false;
+    erosion.adoptImportedDem();
     setHeightmapOverride(sampler);
     _switchPreset(_currentPresetKey);
     log.info(`heightmap installed ${sampler.width}×${sampler.height} DEM — terrain rebuilt`);
@@ -2562,8 +2550,9 @@ document.addEventListener('resq:scenario-start', (e) => {
     if (!name) return;
     applyScenarioEnvironment({
         applyScene: (env) => {
-            viz.applyEnvironment(env);
-            viz.setSkyProfile(skyProfileFor(env));
+            viz.applyEnvironment(env, skyProfileFor(env));
+            setWaterWind(env.windMps ?? DEFAULT_WIND_MPS, 'scenario');
+            setWaterFlood(env.flood ?? false);
             _applyPrecipitation(env.precipitation ?? null);
         },
         switchPreset: (key) => _switchPreset(key),

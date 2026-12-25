@@ -7,6 +7,8 @@
 // camera-facing math, matching how open-world games render vegetation.
 
 import * as THREE from 'three';
+import { deviceMsaaSamples, MSAA_CUTOUT } from './renderPolicy';
+import { prefersReducedMotion } from './reducedMotion';
 
 // ── Cross-billboard geometry ──────────────────────────────────────────────────
 //
@@ -55,8 +57,15 @@ const WIND_UNIFORMS = {
     uWindFreq: { value: 0.08 },
 };
 
-/** Advance the wind clock from the render-loop tick callback. */
+/**
+ * Advance the wind clock from the render-loop tick callback. Holds still under
+ * `prefers-reduced-motion` (WCAG 2.3.3): a whole forest swaying is large-area
+ * motion.
+ *
+ * @param dt Seconds since the previous frame.
+ */
 export function tickWind(dt: number): void {
+    if (prefersReducedMotion()) return;
     WIND_UNIFORMS.uTime.value += dt;
 }
 
@@ -68,21 +77,36 @@ uniform float uWindFreq;
 
 const WIND_VERT_BODY = `
 // Sway billboards horizontally. Scale by uv.y so the trunk (uv.y=0) stays
-// planted and the crown (uv.y=1) moves the most. A secondary higher-
-// frequency term adds inter-tree variation keyed on world x+z so a patch
-// of trees doesn't move in lockstep.
-float _resqWindT = uTime + dot(vec2(transformed.x, transformed.z), vec2(0.13, 0.17));
+// planted and the crown (uv.y=1) moves the most. The phase comes from where
+// the tree STANDS (the instance translation): \`transformed\` is still in the
+// shared quad's own space here, identical for every tree.
+#ifdef USE_INSTANCING
+vec2 _resqTreeAt = instanceMatrix[3].xz;
+#else
+vec2 _resqTreeAt = modelMatrix[3].xz;
+#endif
+float _resqWindT = uTime + dot(_resqTreeAt, vec2(0.13, 0.17));
 float _resqWindSway = sin(_resqWindT * 1.3) * 0.65
                    + sin(_resqWindT * 3.1 + transformed.z * uWindFreq) * 0.35;
 transformed.x += _resqWindSway * uWindAmp * uv.y;
 transformed.z += _resqWindSway * uWindAmp * 0.6 * uv.y;
 `;
 
-/** MeshStandardMaterial configured for alpha-cut billboard rendering. */
-export function buildBillboardMaterial(tex: THREE.CanvasTexture): THREE.MeshStandardMaterial {
+/**
+ * MeshStandardMaterial configured for alpha-cut billboard rendering.
+ *
+ * @param tex Cut-out texture.
+ * @param msaa Whether the frame is multisampled; the cut edge is then resolved
+ *     by alpha-to-coverage instead of a hard per-pixel discard.
+ */
+export function buildBillboardMaterial(
+    tex: THREE.CanvasTexture,
+    msaa: boolean = deviceMsaaSamples() > 0,
+): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({
         map:       tex,
         alphaTest: 0.40,        // crisp silhouette cut
+        alphaToCoverage: msaa,
         side:      THREE.DoubleSide,
         roughness: 0.92,
         metalness: 0.0,
@@ -100,6 +124,8 @@ export function buildBillboardMaterial(tex: THREE.CanvasTexture): THREE.MeshStan
             `#include <begin_vertex>\n${WIND_VERT_BODY}`,
         );
     };
+    // PostFx turns alpha-to-coverage on and off with the sample count.
+    mat.userData[MSAA_CUTOUT] = true;
     // Fixed cache key so every billboard shares one compiled program.
     mat.customProgramCacheKey = () => 'resq-billboard-wind-v1';
     return mat;
@@ -107,9 +133,8 @@ export function buildBillboardMaterial(tex: THREE.CanvasTexture): THREE.MeshStan
 
 // ── Pine tree texture ─────────────────────────────────────────────────────────
 //   Tiered-cone silhouette with subtle gradient shading per tier.
-//   Canvas y=0 is top, y=H is bottom.  Texture.flipY=true (Three default)
-//   maps canvas-top → texture-V=0 → mesh-bottom, so we draw the trunk at
-//   CANVAS-TOP and the crown pointing DOWN in canvas space — Three.js flips it.
+//   Drawn upright: canvas y=0 is the top of the tree and y=H its foot.
+//   `flipY` (three's default) puts the canvas top at V=1, the quad's top edge.
 
 export function buildPineTexture(theme: 'lush' | 'arid' = 'lush'): THREE.CanvasTexture {
     const W = 64, H = 192;
@@ -119,20 +144,24 @@ export function buildPineTexture(theme: 'lush' | 'arid' = 'lush'): THREE.CanvasT
     canvas.height = H;
     const ctx = canvas.getContext('2d')!;
 
-    // ── In canvas coords: trunk at top (y near 0), crown below (y near H)
-    //    Three's flipY will invert this so trunk appears at bottom on screen.
+    // Trunk first, so the lowest tier overlaps it.
+    ctx.fillStyle = '#3d2010';
+    ctx.beginPath();
+    ctx.rect(cx - 3.5, H - 36, 7, 36);
+    ctx.fill();
 
-    // Crown tiers (drawn bottom-to-top in canvas = top-to-bottom on screen after flip)
+    // Crown tiers, lowest and widest first; they stop short of the foot so the
+    // trunk shows beneath them.
     //   Each tier: triangle from a wide base up to a narrower apex
     //   Overlap between tiers for a dense, layered look
     const isArid = theme === 'arid';
     const tiers = [
         // { apexY, baseY, baseHalfW, fill, shadow }
-        { aY: 155, bY: H,   hw: 28, fill: isArid ? '#3d361c' : '#14320f', shadow: isArid ? '#242010' : '#0b200a' },
-        { aY: 110, bY: 165, hw: 22, fill: isArid ? '#4a4222' : '#1a3d14', shadow: isArid ? '#2d2814' : '#0f2a0d' },
-        { aY:  72, bY: 118, hw: 17, fill: isArid ? '#584e28' : '#204819', shadow: isArid ? '#383219' : '#133011' },
-        { aY:  40, bY:  80, hw: 13, fill: isArid ? '#665b2e' : '#265221', shadow: isArid ? '#413a1d' : '#183814' },
-        { aY:  14, bY:  48, hw:  9, fill: isArid ? '#746834' : '#2b5a26', shadow: isArid ? '#4a4220' : '#1c3e19' },
+        { aY: 126, bY: 168, hw: 28, fill: isArid ? '#3d361c' : '#14320f', shadow: isArid ? '#242010' : '#0b200a' },
+        { aY:  92, bY: 142, hw: 22, fill: isArid ? '#4a4222' : '#1a3d14', shadow: isArid ? '#2d2814' : '#0f2a0d' },
+        { aY:  60, bY: 104, hw: 17, fill: isArid ? '#584e28' : '#204819', shadow: isArid ? '#383219' : '#133011' },
+        { aY:  31, bY:  71, hw: 13, fill: isArid ? '#665b2e' : '#265221', shadow: isArid ? '#413a1d' : '#183814' },
+        { aY:   6, bY:  42, hw:  9, fill: isArid ? '#746834' : '#2b5a26', shadow: isArid ? '#4a4220' : '#1c3e19' },
     ];
 
     for (const t of tiers) {
@@ -174,20 +203,13 @@ export function buildPineTexture(theme: 'lush' | 'arid' = 'lush'): THREE.CanvasT
         ctx.fill();   // same path still active
     }
 
-    // Trunk (canvas-top = screen-bottom after flip)
-    const tw = 7;
-    ctx.fillStyle = '#3d2010';
-    ctx.beginPath();
-    ctx.rect(cx - tw / 2, 0, tw, tiers[0]!.bY - tiers[0]!.aY + 10);
-    ctx.fill();
-
     return _makeTexture(canvas);
 }
 
 // ── Deciduous tree texture ────────────────────────────────────────────────────
 //   Rounded canopy composed of overlapping circles with radial gradient,
 //   plus sub-lump circles for an organic silhouette.
-//   Drawn the same way (trunk at canvas-top, crown down — flipped by Three).
+//   Drawn upright like the pine: canopy high in the canvas, trunk to the foot.
 
 export function buildDeciduousTexture(theme: 'lush' | 'arid' = 'lush'): THREE.CanvasTexture {
     const W = 64, H = 128;
@@ -199,16 +221,15 @@ export function buildDeciduousTexture(theme: 'lush' | 'arid' = 'lush'): THREE.Ca
 
     const isArid = theme === 'arid';
 
-    // Trunk strip at canvas-top
-    const tunkH = 22;
+    // Main canopy blob, centred high in the canvas.
+    const canopyCY = H * 0.38;
+    const R        = 26;
+
+    // Trunk from inside the canopy to the foot.
     ctx.fillStyle = '#4a3020';
     ctx.beginPath();
-    ctx.rect(cx - 4, 0, 8, tunkH + 8);
+    ctx.rect(cx - 4, canopyCY, 8, H - canopyCY);
     ctx.fill();
-
-    // Main canopy blob: centred low in canvas (will appear high on screen)
-    const canopyCY = H * 0.68;
-    const R        = 26;
 
     // Background shadow disc
     ctx.beginPath();
@@ -241,12 +262,16 @@ export function buildDeciduousTexture(theme: 'lush' | 'arid' = 'lush'): THREE.Ca
         [cx -  6, canopyCY - R + 8, 13, 'rgba(100,90,45,0.60)'],
         [cx + 10, canopyCY - 12, 11, 'rgba(90,82,40,0.55)'],
         [cx - 14, canopyCY - 14, 10, 'rgba(82,75,36,0.50)'],
+        [cx -  9, canopyCY + 24, 15, 'rgba(60,55,24,0.90)'],
+        [cx + 10, canopyCY + 22, 14, 'rgba(55,50,22,0.90)'],
     ] : [
         [cx - 18, canopyCY + 4,  16, 'rgba(42,80,22,0.75)'],
         [cx + 16, canopyCY + 2,  14, 'rgba(38,72,20,0.70)'],
         [cx -  6, canopyCY - R + 8, 13, 'rgba(70,120,38,0.60)'],
         [cx + 10, canopyCY - 12, 11, 'rgba(60,105,30,0.55)'],
         [cx - 14, canopyCY - 14, 10, 'rgba(55, 95,28,0.50)'],
+        [cx -  9, canopyCY + 24, 15, 'rgba(34,66,18,0.90)'],
+        [cx + 10, canopyCY + 22, 14, 'rgba(30,60,16,0.90)'],
     ];
     for (const [lx, ly, lr, lc] of lumps) {
         ctx.beginPath();
@@ -279,6 +304,9 @@ export function buildDeciduousTexture(theme: 'lush' | 'arid' = 'lush'): THREE.Ca
 
 function _makeTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
     const tex        = new THREE.CanvasTexture(canvas);
+    // The canvas holds display colours; without this they are read as linear
+    // and every tree renders washed out.
+    tex.colorSpace   = THREE.SRGBColorSpace;
     tex.minFilter    = THREE.LinearMipmapLinearFilter;
     tex.magFilter    = THREE.LinearFilter;
     tex.generateMipmaps = true;

@@ -41,7 +41,7 @@ describe('Settings', () => {
 
         // Migration re-persists with the new schema version stamped in.
         const raw = JSON.parse(localStorage.getItem(KEY)!);
-        expect(raw._v).toBe(2);
+        expect(raw._v).toBe(3);
         expect(raw.showVelocity).toBe(false);
     });
 
@@ -60,6 +60,6 @@ describe('Settings', () => {
         expect(seen).toBe(true);
         const raw = JSON.parse(localStorage.getItem(KEY)!);
         expect(raw.showVelocity).toBe(true);
-        expect(raw._v).toBe(2);
+        expect(raw._v).toBe(3);
     });
 });

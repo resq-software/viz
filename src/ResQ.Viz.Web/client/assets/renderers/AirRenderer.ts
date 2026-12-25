@@ -103,6 +103,7 @@ const _DETECT_RING_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.22,
   side: THREE.DoubleSide,
   depthWrite: false,
+  fog: false,
 });
 const _DETECT_RING_GEO = new THREE.RingGeometry(
   DETECTION_RANGE_M - 0.6,
@@ -278,6 +279,10 @@ export class AirRenderer implements IAssetRenderer {
     contactShadow.renderOrder = 1;
     contactShadow.visible = false;
     ctx.scene.add(contactShadow);
+
+    // Kept out of the water's mirror. On the root, so the GLB body that
+    // replaces the primitive later is covered too.
+    built.group.userData['airborne'] = true;
 
     const entry: AirEntry = {
       root: built.group,

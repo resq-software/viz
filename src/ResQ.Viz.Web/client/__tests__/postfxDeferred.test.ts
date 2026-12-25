@@ -30,9 +30,9 @@ function fakePostFx(): PostFxLike & Record<string, ReturnType<typeof vi.fn>> {
     } as unknown as PostFxLike & Record<string, ReturnType<typeof vi.fn>>;
 }
 
-/** Only `.render()` is ever touched on the renderer by this class. */
+/** `.render()` and the manual shadow-map flag are all this class touches. */
 function fakeRenderer(): THREE.WebGLRenderer & { render: ReturnType<typeof vi.fn> } {
-    return { render: vi.fn() } as unknown as THREE.WebGLRenderer & { render: ReturnType<typeof vi.fn> };
+    return { render: vi.fn(), shadowMap: { needsUpdate: false } } as unknown as THREE.WebGLRenderer & { render: ReturnType<typeof vi.fn> };
 }
 
 const SCENE  = {} as THREE.Scene;
@@ -51,6 +51,19 @@ describe('DeferredPostFx — before the chunk arrives', () => {
 
         expect(renderer.render).toHaveBeenCalledTimes(2);
         expect(renderer.render).toHaveBeenCalledWith(SCENE, CAMERA);
+    });
+
+    it('asks for the manual shadow map before each direct render', () => {
+        const renderer = fakeRenderer();
+        const asked: boolean[] = [];
+        renderer.render.mockImplementation(() => {
+            asked.push(renderer.shadowMap.needsUpdate);
+            renderer.shadowMap.needsUpdate = false; // as three does once it has drawn it
+        });
+        const fx = new DeferredPostFx(renderer, SCENE, CAMERA, 800, 600, () => deferred<PostFxFactory>().promise);
+        fx.render();
+        fx.render();
+        expect(asked).toEqual([true, true]);
     });
 
     it('accepts every setter without throwing', () => {

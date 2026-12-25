@@ -364,8 +364,8 @@ const _CANYON_BIOME = `
     vec3 c0 = vec3(0.242, 0.148, 0.082);   // canyon floor (dark red-brown)
     vec3 c1 = vec3(0.485, 0.285, 0.148);   // lower canyon wall
     vec3 c2 = vec3(0.572, 0.338, 0.172);   // mid terrace
-    vec3 c3 = vec3(0.638, 0.408, 0.220);   // upper mesa
-    vec3 c4 = vec3(0.728, 0.688, 0.582);   // pale caprock / caliche
+    vec3 c3 = vec3(0.660, 0.320, 0.095);   // upper mesa
+    vec3 c4 = vec3(0.700, 0.355, 0.100);   // red-tan sandstone caprock
 
     vec3 biome;
     if (vTerrainWorld.y < -59.0) {
@@ -384,6 +384,8 @@ const _CANYON_BIOME = `
         vec3 cliffColor = vec3(0.385, 0.228, 0.118);
         cliffColor = mix(cliffColor * 0.82, cliffColor * 1.15, strata);
         biome  = mix(biome, cliffColor, rocky);
+        // Carried past the tile tint, which keeps only hue.
+        _bandShade = mix(1.0, mix(0.82, 1.15, strata), rocky);
     }
 
     // Canyon depth shading
@@ -592,7 +594,7 @@ export const PRESETS: Readonly<Record<PresetKey, TerrainPreset>> = {
         fogDensity: 0.000120,
         heightFn:   _canyonHeight,
         glslBiome:  _CANYON_BIOME,
-        cacheKey:   'biome-canyon-v3',
+        cacheKey:   'biome-canyon-v4',
         waterColor: 0x5c3820,
         tileScale:  1 / 20,
         normalStrength: 0.85,

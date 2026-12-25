@@ -86,7 +86,7 @@ describe('water reflection fallback', () => {
 
         // Reads `material.uniforms['sunDirection']`. On a MeshStandardMaterial
         // `uniforms` is undefined, so indexing it is a TypeError — thrown from
-        // Scene.setSunPosition, which has nothing to do with water and no
+        // Scene.applyEnvironment, which has nothing to do with water and no
         // reason to guard against it.
         expect(() => water.updateWaterSunDirection(new THREE.Vector3(0, 1, 0)))
             .not.toThrow();
@@ -99,6 +99,19 @@ describe('water reflection fallback', () => {
         // cannot quietly regress them to match the one that was not.
         expect(() => water.tickWater(1 / 60)).not.toThrow();
         expect(() => water.disposeWaterMesh()).not.toThrow();
+    });
+
+    it('frees the mirror render target at the swap', () => {
+        const freed = vi.fn();
+        const mesh = water.buildWaterMesh({ size: 256, waterLevel: 0, fog: false });
+        (mesh.material.uniforms['mirrorSampler']!.value as THREE.Texture)
+            .renderTarget!.addEventListener('dispose', freed);
+        const renderer = rendererStub();
+        water.installWaterShaderGuard(renderer);
+        (renderer.debug.onShaderError as unknown as (...args: unknown[]) => void)(
+            ...waterShaderError());
+        water.tickWater(1 / 60);
+        expect(freed).toHaveBeenCalledOnce();
     });
 
     it('moves the sun without throwing before any instance exists', () => {

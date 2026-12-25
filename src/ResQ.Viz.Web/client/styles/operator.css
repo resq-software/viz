@@ -295,6 +295,8 @@ body.investor-mode .operator-editor-layer {
     bottom: var(--effective-dvr-h);
     max-height: calc(100dvh - var(--effective-hud-h) - var(--effective-dvr-h));
     padding-bottom: max(24px, env(safe-area-inset-bottom));
+    /* The rail covers most of a phone; map labels must not read through it. */
+    background: var(--background);
   }
 
   .operator-context-layer {

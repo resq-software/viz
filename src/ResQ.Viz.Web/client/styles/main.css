@@ -1096,10 +1096,22 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  /* Over the sky, not the middle of the map, so it hides no hazard or marker. */
+  padding-top: calc(var(--effective-hud-h) + 24px);
+  z-index: 1; /* above the container's vignette, which would dim the text */
   pointer-events: none;
   transition: opacity 0.6s ease;
+}
+/* A plate of its own: the text must read over water, snow or sand. */
+.es-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
 }
 #empty-state.hidden { opacity: 0; }
 .es-icon  { font-size: 3rem; opacity: 0.15; }
@@ -1108,15 +1120,21 @@ kbd {
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--text-dim);
+  color: var(--text);
 }
 .es-sub   {
   font-family: var(--mono);
   font-size: 0.78rem;
-  color: var(--text-faint);
+  color: var(--text-dim);
   max-width: 320px;
   text-align: center;
   letter-spacing: 0.04em;
+}
+/* Short viewport: the full plate would reach under the timeline. */
+@media (max-height: 300px) {
+  #empty-state { padding-top: calc(var(--effective-hud-h) + 8px); }
+  .es-card { gap: 4px; padding-block: 8px; }
+  .es-icon { display: none; }
 }
 
 /* ── Settings panel ─────────────────────────────────────────────────────── */

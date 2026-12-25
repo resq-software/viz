@@ -143,9 +143,11 @@
         <div id="a11y-telemetry" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         <!-- Empty world hint — shown when no assets exist -->
         <div id="empty-state" aria-live="polite">
-            <div class="es-icon">&#x2B21;</div>
-            <div class="es-title">No active assets</div>
-            <div class="es-sub">Choose a scenario in the operator rail, or spawn an asset manually.</div>
+            <div class="es-card">
+                <div class="es-icon">&#x2B21;</div>
+                <div class="es-title">No active assets</div>
+                <div class="es-sub">Choose a scenario in the operator rail, or spawn an asset manually.</div>
+            </div>
         </div>
     </main>
 
@@ -516,6 +518,31 @@
         <label class="settings-row">
           <span>Shadows</span>
           <input type="checkbox" id="set-shadows" checked>
+        </label>
+
+        <label class="settings-row">
+          <span>Ambient occlusion</span>
+          <input type="checkbox" id="set-ssao" checked>
+        </label>
+
+        <label class="settings-row">
+          <span>Drone contact shadows</span>
+          <input type="checkbox" id="set-contact-shadow" checked>
+        </label>
+
+        <label class="settings-row">
+          <span>Rotor downwash</span>
+          <input type="checkbox" id="set-downwash" checked>
+        </label>
+
+        <label class="settings-row">
+          <span>Terrain erosion</span>
+          <input type="checkbox" id="set-erosion" checked>
+        </label>
+
+        <label class="settings-row">
+          <span>Anti-tiling (slower)</span>
+          <input type="checkbox" id="set-anti-tile">
         </label>
 
         <label class="settings-row">

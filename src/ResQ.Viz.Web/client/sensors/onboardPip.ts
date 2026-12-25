@@ -4,6 +4,7 @@
 import '../styles/operator-overlays.css';
 import * as THREE from 'three';
 import type { SelectionStore } from '../editor/selection';
+import { HUD_LAYER } from '../hudLayer';
 import { GLOBAL_SHORTCUTS } from '../ui/globalShortcuts';
 import { shouldIgnoreGlobalShortcut } from '../ui/hotkeys';
 
@@ -107,6 +108,7 @@ export class OnboardPip {
 
     constructor(opts: OnboardPipOptions) {
         this._opts = opts;
+        this._camera.layers.enable(HUD_LAYER);
         const built = this._build();
         this._root = built.root;
         this._label = built.label;

@@ -319,12 +319,14 @@ const _ENVELOPE_MAT = new THREE.LineBasicMaterial({
   transparent: true,
   opacity: 0.45,
   depthWrite: false,
+  fog: false,
 });
 const _ROUTE_MAT = new THREE.LineBasicMaterial({
   color: ROUTE_COLOR,
   transparent: true,
   opacity: 0.8,
   depthWrite: false,
+  fog: false,
 });
 
 // ── The layer ───────────────────────────────────────────────────────────────
@@ -522,6 +524,7 @@ export class GroundOverlayLayer {
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
+      fog: false,
     });
     const footprint = new THREE.LineLoop(_RECT_GEO, footprintMat);
     footprint.position.y = FOOTPRINT_LIFT_M;
@@ -537,6 +540,7 @@ export class GroundOverlayLayer {
       transparent: true,
       opacity: 0.16,
       depthWrite: false,
+      fog: false,
       side: THREE.DoubleSide,
     });
     const disc = new THREE.Mesh(_DISC_GEO, discMat);
@@ -547,6 +551,7 @@ export class GroundOverlayLayer {
       transparent: true,
       opacity: 0.9,
       depthWrite: false,
+      fog: false,
     });
     const cross = new THREE.LineSegments(_CROSS_GEO, crossMat);
     cross.position.y = CROSS_LIFT_M;

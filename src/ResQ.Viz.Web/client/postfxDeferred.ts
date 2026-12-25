@@ -145,6 +145,8 @@ export class DeferredPostFx {
             this._fx.render();
             return;
         }
+        // The shadow map is manual (see Scene), so this path asks for it too.
+        this._renderer.shadowMap.needsUpdate = true;
         // Fallback frame: already ACES-tone-mapped and sRGB-encoded (both are
         // renderer state, set in the Scene constructor). Flatter than the
         // graded composite, but a correct, complete image.
