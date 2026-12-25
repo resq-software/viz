@@ -15,6 +15,9 @@ import {
 
 const log = getLogger('controls');
 
+/** A weather command unanswered by then is abandoned, so it cannot hold up the next. */
+const WEATHER_TIMEOUT_MS = 8_000;
+
 /** Everything on the legacy console that changes the world, as the selectors
  *  {@link ControlPanel.setMutationsEnabled} mirrors the gate onto. Reads — the
  *  drone/fault pickers, the wind sliders — are deliberately absent: an operator
@@ -25,6 +28,8 @@ const MUTATION_CONTROLS =
 export class ControlPanel {
     private readonly _root: HTMLElement;
     private readonly _gate: MutationGate;
+    /** Settles when every weather command clicked so far has been answered. */
+    private _weather: Promise<void> = Promise.resolve();
 
     constructor(legacyRoot: HTMLElement, gate: MutationGate = liveGate) {
         this._root = legacyRoot;
@@ -454,15 +459,20 @@ export class ControlPanel {
         await this._post('/api/sim/fault', { droneId, type });
     }
 
-    private async _applyWeather(): Promise<void> {
+    private _applyWeather(): void {
         const mode = this._root.querySelector<HTMLSelectElement>('#weather-mode')?.value ?? 'calm';
         const windSpeed = parseFloat(
             this._root.querySelector<HTMLInputElement>('#wind-speed')?.value ?? '5');
         const windDir = parseFloat(
             this._root.querySelector<HTMLInputElement>('#wind-dir')?.value ?? '0');
-        if (await this._post('/api/sim/weather', { mode, windSpeed, windDirection: windDir })) {
-            setWaterWind(windForWeatherCommand(mode, windSpeed), 'operator');
-        }
+        // One at a time: the host keeps whichever command reaches it last, and
+        // the water has to hear the answers in that same order.
+        this._weather = this._weather.then(async () => {
+            const accepted = await this._post(
+                '/api/sim/weather', { mode, windSpeed, windDirection: windDir },
+                AbortSignal.timeout(WEATHER_TIMEOUT_MS));
+            if (accepted) setWaterWind(windForWeatherCommand(mode, windSpeed), 'operator');
+        }).catch((err: unknown) => { log.error('weather apply failed', err); });
     }
 
     private _on(id: string, fn: () => void): void {
@@ -475,7 +485,7 @@ export class ControlPanel {
      * <c>false</c>. Callers can branch on the boolean for side-effects that
      * should only fire on success (e.g. scenario intro overlay).
      */
-    private async _post(url: string, body?: unknown): Promise<boolean> {
+    private async _post(url: string, body?: unknown, signal?: AbortSignal): Promise<boolean> {
         // Every legacy mutation leaves through here, which is exactly why the
         // gate is asked here: one check covers the buttons, the cards, the
         // command/fault rows, the weather form and the keyboard shortcuts, and
@@ -489,7 +499,7 @@ export class ControlPanel {
             const opts: RequestInit = body
                 ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
                 : { method: 'POST' };
-            const res = await fetch(url, opts);
+            const res = await fetch(url, signal ? { ...opts, signal } : opts);
             if (!res.ok) {
                 log.warn(`${url} returned ${res.status}`);
                 return false;

@@ -353,7 +353,7 @@ describe('water wiring', () => {
         expect(source('app.ts')).toMatch(
             /if \(result\.success\) \{\s+setWaterWind\(windForWeatherCommand\(command\.mode, command\.windSpeed\), 'operator'\);/);
         expect(source('controls.ts')).toMatch(
-            /if \(await this\._post\('\/api\/sim\/weather',[^\n]+\) \{\s+setWaterWind\(windForWeatherCommand\(mode, windSpeed\), 'operator'\);/);
+            /const accepted = await this\._post\(\s*'\/api\/sim\/weather',[^;]+;\s+if \(accepted\) setWaterWind\(windForWeatherCommand/);
     });
 
     it('keeps survivor detection markers out of the mirror', () => {
