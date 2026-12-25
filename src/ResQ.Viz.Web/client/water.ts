@@ -55,9 +55,6 @@ let _shaderFailed = false;
 let _fallbackApplied = false;
 let _fallbackColor = 0x0e2a3d;
 
-// Mirror target edge length, pixels. Null until someone overrides the tier's.
-let _mirrorSize: number | null = null;
-
 // Kept at module scope like the sun: a preset switch rebuilds the mesh, and the
 // weather must survive it.
 let _sea: SeaState = seaStateForWind(DEFAULT_WIND_MPS);
@@ -302,7 +299,7 @@ function _patchShoreShading(water: Water, groundHalf: number, planeHalf: number)
         //   world does not end in a ruled edge against the sky.
         .replace(
             'gl_FragColor = vec4( outgoingLight, alpha );',
-            'float edgePx = max( vShore, 0.0 ) / max( fwidth( vShore ), 0.0001 );\n'
+            'float edgePx = abs( vShore ) / max( fwidth( vShore ), 0.0001 );\n'
             + 'float line = uWaterline > 0.0 ? 1.0 - smoothstep( uWaterline, uWaterline + 1.0, edgePx ) : 0.0;\n'
             + 'float farSolid = smoothstep( 600.0, 1500.0, distance ) * step( 0.001, vDepth );\n'
             + 'float rimDist = max( abs( worldPosition.x ), abs( worldPosition.z ) );\n'
@@ -311,6 +308,9 @@ function _patchShoreShading(water: Water, groundHalf: number, planeHalf: number)
             + 'shaded = mix( shaded, fogColor, smoothstep( uRim.x, uRim.z, rimDist ) );\n'
             + '#endif\n'
             + 'float cover = max( smoothstep( 0.0, uShoreFade, vDepth ), max( farSolid, line ) );\n'
+            // The ground mesh is finer than this grid and can lie under water
+            // where the grid says dry. A flood stays solid there, as body water.
+            + 'if ( uWaterline > 0.0 ) cover = max( cover, step( vShore, 0.0 ) );\n'
             + 'gl_FragColor = vec4( shaded, alpha * cover * ( 1.0 - smoothstep( uRim.y, uRim.z, rimDist ) ) );',
         );
 }
@@ -392,7 +392,7 @@ export function buildWaterMesh(opts: {
     const bedHalf = opts.bedSize === undefined ? Infinity : opts.bedSize / 2 - opts.size / segments;
     _attachDepth(geo, opts.waterLevel, opts.depthSampler, bedHalf);
 
-    const mirrorSize = _mirrorSize ?? qualityTier().mirrorSize;
+    const mirrorSize = qualityTier().mirrorSize;
     const water = new Water(geo, {
         textureWidth:    mirrorSize,
         textureHeight:   mirrorSize,
@@ -492,6 +492,17 @@ export function installWaterShaderGuard(renderer: THREE.WebGLRenderer): void {
 }
 
 /**
+ * Free the mirror pass's render target, reached through the texture bound to
+ * `mirrorSampler`. It has to be the target's own `dispose()`: on a target's
+ * texture, three ignores `dispose()` and the framebuffer and buffers stay.
+ */
+function _disposeMirror(material: THREE.ShaderMaterial): void {
+    const mirror = material.uniforms?.['mirrorSampler']?.value as
+        THREE.Texture | undefined;
+    mirror?.renderTarget?.dispose();
+}
+
+/**
  * Replace the failed reflective material on the active Water instance with a
  * plain lit surface. The result still reads as water — semi-transparent, tinted
  * to the preset colour, picking up the sky through the scene's IBL probe —
@@ -503,11 +514,9 @@ function _applyFallbackMaterial(): void {
     if (!water) return;
 
     const failed = water.material as THREE.ShaderMaterial;
-    // Free the addon's private mirror render-target texture now: after the swap
-    // disposeWaterMesh can no longer reach it through `material.uniforms`.
-    const mirror = failed.uniforms?.['mirrorSampler']?.value as
-        THREE.Texture | undefined;
-    mirror?.dispose();
+    // Free the addon's mirror render target now: after the swap disposeWaterMesh
+    // can no longer reach it through `material.uniforms`.
+    _disposeMirror(failed);
 
     water.material = new THREE.MeshStandardMaterial({
         color: _fallbackColor,
@@ -569,20 +578,6 @@ export function setWaterFlood(flood: boolean): void {
 }
 
 /**
- * Set the mirror render target's edge length, for quality tiers. Applies to the
- * live surface and to every rebuild.
- *
- * @param pixels Positive integer; anything else is ignored.
- */
-export function setWaterMirrorResolution(pixels: number): void {
-    if (!Number.isInteger(pixels) || pixels <= 0) return;
-    _mirrorSize = pixels;
-    const mirror = _instance?.material.uniforms?.['mirrorSampler']?.value as
-        THREE.Texture | undefined;
-    mirror?.renderTarget?.setSize(pixels, pixels);
-}
-
-/**
  * Update the sun direction vector on the active water instance.
  */
 export function updateWaterSunDirection(sunDir: THREE.Vector3): void {
@@ -609,21 +604,10 @@ export function updateWaterSunDirection(sunDir: THREE.Vector3): void {
  * new instance is constructed.
  */
 export function disposeWaterMesh(): void {
-    // The addon allocates a half-float WebGLRenderTarget for the mirror pass and
-    // never exposes it, so the terrain's own dispose sweep — which frees the
-    // geometry and material of every mesh it owns — could not reach it, and each
-    // preset switch stranded another 512² reflection buffer on the GPU. The
-    // texture is reachable through the uniform it is bound to, and disposing it
-    // frees the allocation the buffer is actually made of.
-    //
-    // The framebuffer object itself stays until the renderer is torn down: it is
-    // keyed off the render target, and the addon keeps that in a closure with no
-    // reference out. Freeing the texture is the part that is worth megabytes.
-    // `?.uniforms` guards the fallback case: once _applyFallbackMaterial has
-    // swapped in a MeshStandardMaterial (which has no `.uniforms`) it already
-    // disposed the mirror texture, so this resolves to undefined and no-ops.
-    const mirror = (_instance?.material as THREE.ShaderMaterial | undefined)
-        ?.uniforms?.['mirrorSampler']?.value as THREE.Texture | undefined;
-    mirror?.dispose();
+    // The terrain's dispose sweep frees geometry and material, not the mirror.
+    // `uniforms?.` guards the fallback surface, which has none: its swap
+    // already disposed the mirror.
+    const material = _instance?.material as THREE.ShaderMaterial | undefined;
+    if (material) _disposeMirror(material);
     _instance = null;
 }

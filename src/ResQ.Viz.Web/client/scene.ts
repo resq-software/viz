@@ -227,6 +227,8 @@ export class Scene {
     private _markerTimeout: ReturnType<typeof setTimeout> | null = null;
 
     constructor(container: HTMLElement) {
+        // Multisampled on every tier, unlike the post chain (renderPolicy.ts): the
+        // flag is fixed here, and the direct-render fallback and PiP draw to it.
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(renderPixelRatio());
         this.renderer.setSize(window.innerWidth, window.innerHeight);

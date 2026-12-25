@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ResQ Viz - mirror gating, overlay exclusion, sea state and mirror resolution
+// ResQ Viz - mirror gating, overlay exclusion, sea state and mirror target
 // SPDX-License-Identifier: Apache-2.0
 
 import { readFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDetectionMarker } from '../detectionMarkers';
 import { gateMirrorRender, isReflectionOverlay } from '../waterMirror';
+import { qualityTier } from '../qualityTier';
 import { seaStateForWind, windForWeatherCommand, DEFAULT_WIND_MPS } from '../seaState';
 import { environmentFor } from '../scenarioEnvironments';
 
@@ -320,18 +321,24 @@ describe('water surface state', () => {
         expect(uniform(mesh, 'time')).toBeCloseTo(expected);
     });
 
-    it('resizes the live mirror target and keeps the size across rebuilds', () => {
-        const target = (mesh: THREE.Mesh): { width: number; height: number } =>
-            (mesh.material as THREE.ShaderMaterial).uniforms['mirrorSampler']!.value
-                .renderTarget;
-        const mesh = build();
-        expect(target(mesh).width).toBe(512);
-        water.setWaterMirrorResolution(256);
-        expect([target(mesh).width, target(mesh).height]).toEqual([256, 256]);
-        water.setWaterMirrorResolution(0);
-        water.setWaterMirrorResolution(12.5);
-        expect(target(build()).width).toBe(256);
+    const target = (mesh: THREE.Mesh): THREE.WebGLRenderTarget =>
+        (mesh.material as THREE.ShaderMaterial).uniforms['mirrorSampler']!.value
+            .renderTarget as THREE.WebGLRenderTarget;
+
+    it('sizes the mirror target by the quality tier', () => {
+        const { width, height } = target(build());
+        expect([width, height]).toEqual(Array(2).fill(qualityTier().mirrorSize));
     });
+
+    // Only the target's own `dispose` frees its framebuffer: three ignores one
+    // on the target's texture.
+    it('frees the mirror render target with the surface', () => {
+        const freed = vi.fn();
+        target(build()).addEventListener('dispose', freed);
+        water.disposeWaterMesh();
+        expect(freed).toHaveBeenCalledOnce();
+    });
+
 });
 
 // The setters above are inert unless something calls them, and the call sites

@@ -101,6 +101,19 @@ describe('water reflection fallback', () => {
         expect(() => water.disposeWaterMesh()).not.toThrow();
     });
 
+    it('frees the mirror render target at the swap', () => {
+        const freed = vi.fn();
+        const mesh = water.buildWaterMesh({ size: 256, waterLevel: 0, fog: false });
+        (mesh.material.uniforms['mirrorSampler']!.value as THREE.Texture)
+            .renderTarget!.addEventListener('dispose', freed);
+        const renderer = rendererStub();
+        water.installWaterShaderGuard(renderer);
+        (renderer.debug.onShaderError as unknown as (...args: unknown[]) => void)(
+            ...waterShaderError());
+        water.tickWater(1 / 60);
+        expect(freed).toHaveBeenCalledOnce();
+    });
+
     it('moves the sun without throwing before any instance exists', () => {
         // The other end of the same guard: nothing built yet. Pinned because a
         // naive fix — testing a fallback flag instead of the material — would

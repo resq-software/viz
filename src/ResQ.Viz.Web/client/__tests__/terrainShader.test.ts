@@ -63,6 +63,9 @@ describe.each(KEYS)('terrain material, %s preset', (preset) => {
         const { vertexShader, fragmentShader } = compile(preset);
         expect(vertexShader).toContain('vWorldNormal = normalize(');
         expect(vertexShader).toContain('vTerrainWorld = (');
+        for (const varying of ['varying vec3 vTerrainWorld;', 'varying vec3 vWorldNormal;']) {
+            expect(vertexShader).toContain(varying);
+        }
         for (const added of [
             'vec3 _pbrBiome(',
             'float _bandShade = 1.0;',

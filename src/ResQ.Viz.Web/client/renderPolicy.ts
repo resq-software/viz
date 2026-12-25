@@ -8,6 +8,9 @@
 //
 // The mirror resolution is not decided here: it follows the tier alone, since
 // 512, 384 and 256 measured the same frame time.
+//
+// Nor is the canvas's own `antialias` flag (scene.ts): it stays on for the
+// direct-render fallback and the onboard PiP, which bypass the post chain.
 
 import type * as THREE from 'three';
 import { qualityTier, type QualityTier } from './qualityTier';

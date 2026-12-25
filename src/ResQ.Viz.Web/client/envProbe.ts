@@ -22,6 +22,9 @@ const SAMPLE_TEXELS = 4;
 /** Linear radiance at or below which a probe texel carries no light. */
 const BLACK_RADIANCE = 1e-3;
 
+/** 1.0 as a half float. */
+const HALF_ONE = 0x3c00;
+
 /**
  * Read the middle of each of the six full-resolution faces of a PMREM target
  * (CubeUV layout: three across, two up, each a quarter of the height) and say
@@ -38,7 +41,9 @@ export function isProbeBlack(
         for (let i = 0; i < 6; i++) {
             const x = face * (i % 3) + (face - SAMPLE_TEXELS) / 2;
             const y = face * Math.floor(i / 3) + (face - SAMPLE_TEXELS) / 2;
-            buf.fill(0);
+            // A failed readPixels only raises the GL error flag and leaves the
+            // buffer alone, so start from 1.0: unwritten then reads as lit.
+            buf.fill(HALF_ONE);
             renderer.readRenderTargetPixels(probe, x, y, SAMPLE_TEXELS, SAMPLE_TEXELS, buf);
             for (let t = 0; t < buf.length; t++) {
                 // Alpha is 1 even in a black bake.

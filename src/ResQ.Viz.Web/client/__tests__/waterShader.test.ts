@@ -38,6 +38,13 @@ describe('patched water shader', () => {
         const { vertexShader, fragmentShader } = build();
         expect(vertexShader).toContain('vDepth = aDepth;');
         expect(vertexShader).toContain('vShore = aShore;');
+        for (const declaration of [
+            'attribute float aDepth;', 'attribute float aShore;',
+            'varying float vDepth;', 'varying float vShore;',
+        ]) {
+            expect(vertexShader).toContain(declaration);
+        }
+        expect(fragmentShader).toContain('noise.xzy * vec3( uChop, 1.0, uChop )');
         for (const fragment of [
             'uniform float uShoreFade;',
             'mix( waterColor, uShallowColor, shoal * shoal * uShallowLift )',
@@ -54,6 +61,14 @@ describe('patched water shader', () => {
         ]) {
             expect(fragmentShader).toContain(fragment);
         }
+    });
+
+    // A line on every fragment the grid calls dry filled the shore with pale
+    // patches wherever the finer ground mesh lay under water there.
+    it('keeps the waterline at the zero crossing and the flood solid behind it', () => {
+        const { fragmentShader } = build();
+        expect(fragmentShader).toContain('float edgePx = abs( vShore ) / max( fwidth( vShore ), 0.0001 );');
+        expect(fragmentShader).toContain('if ( uWaterline > 0.0 ) cover = max( cover, step( vShore, 0.0 ) );');
     });
 
     // The values are tuned by eye. What must hold is that each correction is on:

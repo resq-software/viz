@@ -62,6 +62,11 @@ describe('black probe detection', () => {
         } as unknown as THREE.WebGLRenderer;
         expect(isProbeBlack(renderer, target())).toBe(false);
     });
+
+    it('does not call a probe black when the read fails without throwing', () => {
+        const renderer = { readRenderTargetPixels() {} } as unknown as THREE.WebGLRenderer;
+        expect(isProbeBlack(renderer, target())).toBe(false);
+    });
 });
 
 describe('sky bake', () => {
