@@ -339,6 +339,11 @@ export function apiPost(path: string, body?: unknown, opts: ApiOptions = {}) {
     return _catch(() => _fetchLegacyResponse(path, _postInit(body), timeoutMs));
 }
 
+/** DELETE with the same timeout and `Result` shape as {@link apiPost}. */
+export function apiDelete(path: string) {
+    return _catch(() => _fetchLegacyResponse(path, { method: 'DELETE' }, DEFAULT_TIMEOUT_MS));
+}
+
 /**
  * GET JSON from the given path. Parses the body as the declared type T and
  * resolves to `Result<T, Error>`. Retries on *network-level* failures only
@@ -389,14 +394,6 @@ export function apiPostJson<T>(
  */
 export function apiPostOrWarn(path: string, body?: unknown, label?: string): void {
     void apiPost(path, body).then(res => {
-        if (!res.success) log.warn(`${label ?? path} failed`, { error: res.error.message });
-    });
-}
-
-/** Fire-and-forget DELETE with the same timeout and failure log as
- *  {@link apiPostOrWarn}. */
-export function apiDeleteOrWarn(path: string, label?: string): void {
-    void _catch(() => _fetchLegacyResponse(path, { method: 'DELETE' }, DEFAULT_TIMEOUT_MS)).then(res => {
         if (!res.success) log.warn(`${label ?? path} failed`, { error: res.error.message });
     });
 }

@@ -6,6 +6,10 @@
 // therefore takes the host's copy down too, or drones keep clamping to ground
 // the operator can no longer see.
 
+import { getLogger } from './log';
+
+const log = getLogger('erosion');
+
 /** The effects a change of the erosion setting draws on. */
 export interface ErosionChoiceDeps {
     /** Fetch the eroded grid (the host installs it) and draw it. */
@@ -47,4 +51,114 @@ export function settleErosionBake(state: {
     if (state.importedDem) return 'ignore';
     if (!state.enabled) return 'clear-host';
     return state.baked === state.current ? 'install' : 'ignore';
+}
+
+/** Shown when the host would not drop its eroded grid. */
+export const CLEAR_FAILED_MESSAGE =
+    'Host still has the eroded ground. Re-select the terrain preset to clear it';
+
+/** What {@link ErosionControl} needs from the app. `S` is the baked grid. */
+export interface ErosionControlDeps<S> {
+    /** The stored setting. */
+    readonly enabled: boolean;
+    readonly checkbox: HTMLInputElement | null;
+    /** Ask for a change through the live-edge gate; false when refused. */
+    readonly request: (enabled: boolean) => boolean;
+    readonly persist: (enabled: boolean) => void;
+    /** Preset on screen now. */
+    readonly currentPreset: () => string;
+    /** Bake on the host and fetch the grid; null when there is no session. */
+    readonly load: (preset: string) => Promise<S | null>;
+    /** Draw a baked grid. */
+    readonly install: (grid: S) => void;
+    readonly drawProcedural: () => void;
+    readonly clearHost: () => Promise<{ readonly success: boolean }>;
+    /** Tell the operator something went wrong. */
+    readonly alert: (message: string) => void;
+}
+
+/** Owns the erosion setting, its checkbox and the imported-DEM override. */
+export class ErosionControl<S> {
+    private _enabled: boolean;
+    private _importedDem = false;
+    private _live = true;
+
+    constructor(private readonly _deps: ErosionControlDeps<S>) {
+        this._enabled = _deps.enabled;
+        const box = _deps.checkbox;
+        box?.addEventListener('change', () => {
+            // A bake reshapes the running world, so it takes the live-edge gate.
+            if (!_deps.request(box.checked)) box.checked = this._enabled;
+        });
+        this._syncCheckbox();
+    }
+
+    /** Whether eroded terrain is wanted. */
+    get enabled(): boolean { return this._enabled; }
+
+    /** The operator's change, once the gate has let it through. */
+    set(enabled: boolean): void {
+        this._enabled = enabled;
+        this._deps.persist(enabled);
+        applyErosionChoice(enabled, {
+            bake: () => { void this.bake(this._deps.currentPreset()); },
+            drawProcedural: this._deps.drawProcedural,
+            clearHost: () => { void this._clearHost(); },
+        });
+    }
+
+    /**
+     * Bake `preset` and draw it, unless the setting, the preset or the terrain's
+     * owner has changed by the time the host answers. No-op while switched off.
+     */
+    async bake(preset: string): Promise<void> {
+        if (!this._enabled) return;
+        try {
+            const grid = await this._deps.load(preset);
+            if (grid === null) return;
+            const settled = settleErosionBake({
+                enabled: this._enabled, importedDem: this._importedDem,
+                baked: preset, current: this._deps.currentPreset(),
+            });
+            if (settled === 'clear-host') await this._clearHost();
+            if (settled === 'install') {
+                this._deps.install(grid);
+                log.info(`eroded terrain installed for '${preset}' — mesh rebuilt`);
+            }
+        } catch (err) {
+            log.warn('eroded terrain load failed; keeping procedural', { err });
+        }
+    }
+
+    /**
+     * An imported DEM owns the terrain from here on. Erosion goes off for this
+     * page only: the stored setting is left as the operator had it.
+     */
+    adoptImportedDem(): void {
+        this._enabled = false;
+        this._importedDem = true;
+        this._syncCheckbox();
+    }
+
+    /** Follow the live/replay gate. */
+    setLive(live: boolean): void {
+        this._live = live;
+        this._syncCheckbox();
+    }
+
+    private async _clearHost(): Promise<void> {
+        const result = await this._deps.clearHost();
+        // Switched back on meanwhile: eroded ground is what is wanted again.
+        if (!result.success && !this._enabled) this._deps.alert(CLEAR_FAILED_MESSAGE);
+    }
+
+    private _syncCheckbox(): void {
+        const box = this._deps.checkbox;
+        if (!box) return;
+        box.checked = this._enabled;
+        box.disabled = this._importedDem || !this._live;
+        box.title = this._importedDem
+            ? 'Terrain is set by ?heightmap='
+            : this._live ? '' : 'Unavailable during replay';
+    }
 }
