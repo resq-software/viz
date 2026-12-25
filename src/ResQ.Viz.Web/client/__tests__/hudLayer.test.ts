@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-    asHudLabel, HUD_LAYER, HudLayer, keepReadable, NAME_PLATE, stackOnNamePlate,
+    asHudLabel, HUD_LAYER, HudLayer, keepReadable, NAME_PLATE, READOUT, readoutScale,
+    stackOnNamePlate,
 } from '../hudLayer';
 
 const VIEWPORT_PX = 1000;
@@ -125,6 +126,7 @@ describe('a readout stacked on a name plate', () => {
         const readout = label(depth);
         readout.scale.set(26, 6.5, 1);
         stackOnNamePlate(readout);
+        readout.userData['warning'] = true; // drawn at every range
         before(name, camera);
         before(readout, camera);
         const nameTop = (1 - name.center.y) * name.scale.y;
@@ -144,6 +146,81 @@ describe('a readout stacked on a name plate', () => {
         const camera = new THREE.PerspectiveCamera(70, 1.6, 0.5, 40000);
         camera.updateMatrixWorld();
         expect(gapPx(3000, camera)).toBeCloseTo(0);
+    });
+});
+
+describe('readoutScale', () => {
+    it('leaves a readout that is already large enough alone', () => {
+        expect(readoutScale(60, false)).toBe(1);
+        expect(readoutScale(READOUT.minPx, false)).toBe(1);
+    });
+
+    it('enlarges one that is nearly legible to the floor', () => {
+        expect(readoutScale(READOUT.hideBelowPx, false) * READOUT.hideBelowPx).toBeCloseTo(READOUT.minPx);
+        expect(readoutScale(23, false) * 23).toBeCloseTo(READOUT.minPx);
+    });
+
+    it('drops a measurement too small to read, and one behind the camera', () => {
+        expect(readoutScale(READOUT.hideBelowPx - 0.1, false)).toBe(0);
+        expect(readoutScale(-5, false)).toBe(0);
+    });
+
+    it('never drops a warning', () => {
+        expect(readoutScale(2, true) * 2).toBeCloseTo(READOUT.minPx);
+        expect(readoutScale(-5, true)).toBe(1);
+    });
+});
+
+describe('a readout held legible', () => {
+    function readout(depth: number, warning = false): THREE.Sprite {
+        const sprite = label(depth);
+        sprite.scale.set(32.5, 6.5, 1);
+        stackOnNamePlate(sprite);
+        sprite.userData['warning'] = warning;
+        return sprite;
+    }
+    const drawnY = (o: THREE.Object3D): number => new THREE.Vector3().setFromMatrixScale(o.matrixWorld).y;
+
+    it('is enlarged to the floor in the matrix it is drawn with', () => {
+        const camera = mainCamera();
+        const sprite = readout(250);
+        before(sprite, camera);
+        expect(pixels(drawnY(sprite), 250, camera)).toBeCloseTo(READOUT.minPx);
+        expect(sprite.scale.x / sprite.scale.y).toBeCloseTo(5);
+    });
+
+    it('is not drawn at survey range, and returns when the camera closes in', () => {
+        const camera = mainCamera();
+        const sprite = readout(3000);
+        before(sprite, camera);
+        expect(drawnY(sprite)).toBe(0);
+        sprite.position.z = -50;
+        sprite.updateMatrixWorld();
+        before(sprite, camera);
+        expect(sprite.scale.toArray()).toEqual([32.5, 6.5, 1]);
+    });
+
+    it('is still drawn at survey range when it is a warning', () => {
+        const camera = mainCamera();
+        const sprite = readout(3000, true);
+        before(sprite, camera);
+        expect(pixels(drawnY(sprite), 3000, camera)).toBeCloseTo(READOUT.minPx);
+    });
+
+    it('is its world size in another view, and gets the main view size back', () => {
+        const camera = mainCamera();
+        const sprite = readout(250);
+        before(sprite, camera);
+        after(sprite, camera);
+        const [height, centre] = [drawnY(sprite), sprite.center.y];
+        const onboard = new THREE.PerspectiveCamera(70, 1.6, 0.5, 40000);
+        onboard.updateMatrixWorld();
+        before(sprite, onboard);
+        expect(drawnY(sprite)).toBeCloseTo(6.5);
+        after(sprite, onboard);
+        expect(drawnY(sprite)).toBeCloseTo(height);
+        expect(sprite.center.y).toBeCloseTo(centre);
+        expect(height).toBeGreaterThan(6.5);
     });
 });
 

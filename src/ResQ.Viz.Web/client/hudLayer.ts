@@ -24,6 +24,25 @@ const LABEL_GAP_PX = 4;
  */
 export const NAME_PLATE = { sizeM: 3.4, minPx: 16 } as const;
 
+/**
+ * A second readout, in CSS pixels of plate height: the smallest it is drawn (about
+ * 9 px of type), and the natural height under which a plain measurement is not
+ * drawn at all. At 1080p the latter is a range of a few hundred metres.
+ */
+export const READOUT = { minPx: 30, hideBelowPx: 16 } as const;
+
+/**
+ * How much to scale a readout in the main view.
+ *
+ * @param naturalPx Its height on screen at world size; negative behind the camera.
+ * @param warning Whether it reports something an operator must not miss.
+ * @returns The factor, or 0 to leave it undrawn.
+ */
+export function readoutScale(naturalPx: number, warning: boolean): number {
+    if (!warning && naturalPx < READOUT.hideBelowPx) return 0;
+    return Math.max(1, READOUT.minPx / naturalPx);
+}
+
 /** Marks the camera whose views hold objects at their floor. */
 const MAIN_VIEW = 'holdsScreenFloors';
 
@@ -83,18 +102,44 @@ export function keepReadable(obj: THREE.Object3D, sizeM: number, minPx: number):
  * Keep a second readout sitting on top of the name plate that shares its anchor,
  * however far the name plate has been enlarged, so neither covers the other.
  *
+ * In the main view it is held legible by {@link readoutScale}: enlarged to its
+ * floor, or left undrawn at a range where only a warning is worth the space.
+ * `userData.warning` on the sprite marks one. Other views get its world size.
+ *
  * @param readout Sprite anchored where the name plate is, scaled to world size.
  */
 export function stackOnNamePlate(readout: THREE.Sprite): void {
+    const base = readout.scale.clone();
+    const held = new THREE.Vector3();
+    let heldCentre = 0.5;
+
+    const resize = (scale: THREE.Vector3, centreY: number): void => {
+        readout.scale.copy(scale);
+        readout.center.y = centreY;
+        readout.updateMatrixWorld();
+    };
+
     readout.onBeforeRender = (renderer, _scene, camera) => {
         const pxPerM = (camera.projectionMatrix.elements[5]! * renderer.getSize(_size).y)
             / (-2 * _world.setFromMatrixPosition(readout.matrixWorld)
                 .applyMatrix4(camera.matrixWorldInverse).z);
         const plate = NAME_PLATE.sizeM * pxPerM;
-        const k = camera.userData[MAIN_VIEW] === true ? Math.max(1, NAME_PLATE.minPx / plate) : 1;
+        const main = camera.userData[MAIN_VIEW] === true;
+        const k = main ? Math.max(1, NAME_PLATE.minPx / plate) : 1;
         const top = -plate / 2 + LABEL_GAP_PX * (1 - 1 / k) + k * plate;
-        // Behind the camera nothing is drawn, so any value does.
-        readout.center.y = -top / (readout.scale.y * pxPerM);
+        const own = main
+            ? readoutScale(base.y * pxPerM, readout.userData['warning'] === true)
+            : 1;
+        if (!main) {
+            held.copy(readout.scale);
+            heldCentre = readout.center.y;
+        }
+        // Behind the camera nothing is drawn, so any centre does.
+        resize(_world.copy(base).multiplyScalar(own),
+            own === 0 ? 0.5 : -top / (base.y * own * pxPerM));
+    };
+    readout.onAfterRender = (_renderer, _scene, camera) => {
+        if (camera.userData[MAIN_VIEW] !== true) resize(held, heldCentre);
     };
 }
 

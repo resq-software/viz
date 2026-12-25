@@ -6,6 +6,7 @@ import { getLogger } from './log';
 import {
     createDetectionMarker, placeDetectionMarker, pulseDetectionMarker,
 } from './detectionMarkers';
+import { createLidarMaterial } from './lidarCloud';
 import { onTerrainChange, terrainHeight } from './terrain';
 import type { DroneState, HazardState, DetectionState, MeshState, VizFrame } from './types';
 import { resolveMeshLinkPairs } from './types';
@@ -466,15 +467,7 @@ export class EffectsManager {
             new THREE.BufferAttribute(new Float32Array(scan.rayCount * 3), 3),
         );
         geo.setDrawRange(0, 0);
-        const mat = new THREE.PointsMaterial({
-            color:            0x00ddff,
-            size:             1.5,
-            sizeAttenuation:  true,
-            transparent:      true,
-            opacity:          0.85,
-            depthWrite:       false,
-            fog:              false,
-        });
+        const mat = createLidarMaterial();
         const points = new THREE.Points(geo, mat);
         this._scene.add(points);
         return {

@@ -33,6 +33,7 @@
 import * as THREE from 'three';
 
 import { asHudLabel, stackOnNamePlate } from '../../hudLayer';
+import { drawReadout, READOUT_CANVAS } from './vesselReadout';
 import { CoordinateFrame } from '../types';
 import type { StationKeepState, SurfaceDomainState } from '../types';
 
@@ -116,9 +117,8 @@ const WAKE_SPREAD_M = 9;
 const MAX_VECTOR_SEGMENTS = 48;
 const WAKE_SEGMENTS = (WAKE_SAMPLES - 1) * 2;
 
-const LABEL_CANVAS_W = 512;
-const LABEL_CANVAS_H = 128;
-const LABEL_WIDTH_M = 26;
+/** 26 m for 512 canvas pixels, the scale the glyphs were sized for. */
+const LABEL_WIDTH_M = (26 * READOUT_CANVAS.width) / 512;
 const LABEL_HEIGHT_M = 6.5;
 /** Height of the readout above the mean water surface, metres. Clear of the
  *  deckhouse the renderer builds. */
@@ -497,8 +497,8 @@ export class SurfaceOverlays {
     this._scene.add(shoalCircle);
 
     const labelCanvas = document.createElement('canvas');
-    labelCanvas.width = LABEL_CANVAS_W;
-    labelCanvas.height = LABEL_CANVAS_H;
+    labelCanvas.width = READOUT_CANVAS.width;
+    labelCanvas.height = READOUT_CANVAS.height;
     const labelTex = new THREE.CanvasTexture(labelCanvas);
     labelTex.colorSpace = THREE.SRGBColorSpace;
     labelTex.minFilter = THREE.LinearFilter;
@@ -707,28 +707,15 @@ export class SurfaceOverlays {
   private _drawLabel(overlay: VesselOverlay, text: string): void {
     if (text === overlay.labelText) return;
     overlay.labelText = text;
+    // A warning is held readable at any range; a measurement is not.
+    overlay.label.userData['warning'] = text.includes('ADVISORY');
 
     // A canvas-less environment (tests, SSR) returns null. Losing the glyphs is
     // survivable; throwing out of the frame path is not.
     const ctx = overlay.labelCanvas.getContext('2d');
     if (!ctx) return;
 
-    const [first = '', second = ''] = text.split('\n');
-    ctx.clearRect(0, 0, LABEL_CANVAS_W, LABEL_CANVAS_H);
-    ctx.fillStyle = 'rgba(13,17,23,0.9)';
-    ctx.fillRect(4, 4, LABEL_CANVAS_W - 8, LABEL_CANVAS_H - 8);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.font = 'bold 40px "ui-monospace", "SFMono-Regular", Menlo, monospace';
-    ctx.fillStyle = '#c9d1d9';
-    ctx.fillText(first, LABEL_CANVAS_W / 2, 40);
-
-    if (second) {
-      ctx.font = 'bold 34px "ui-monospace", "SFMono-Regular", Menlo, monospace';
-      ctx.fillStyle = second.includes('ADVISORY') ? '#ff7b72' : '#8b949e';
-      ctx.fillText(second, LABEL_CANVAS_W / 2, 92);
-    }
+    drawReadout(ctx, text);
     overlay.labelTex.needsUpdate = true;
   }
 }
