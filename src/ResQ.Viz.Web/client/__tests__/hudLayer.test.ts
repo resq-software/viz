@@ -118,6 +118,31 @@ describe('a label with a size floor', () => {
     });
 });
 
+describe('frustum culling of resized labels', () => {
+    // three 0.186 `projectObject` tests the frustum before it calls onBeforeRender.
+    function setup() {
+        const camera = mainCamera();
+        const frustum = new THREE.Frustum().setFromProjectionMatrix(
+            new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        const sprite = label(3000);
+        // Just under the bottom edge: its authored bounds miss, an enlarged plate would not.
+        sprite.position.y = -3000 * Math.tan(THREE.MathUtils.degToRad(30)) - 20;
+        sprite.updateMatrixWorld();
+        const submitted = (o: THREE.Sprite): boolean => !o.frustumCulled || frustum.intersectsSprite(o);
+        return { sprite, submitted };
+    }
+
+    it.each([
+        ['keepReadable', (s: THREE.Sprite) => { keepReadable(s, s.scale.y, NAME_PLATE.minPx); }],
+        ['stackOnNamePlate', (s: THREE.Sprite) => { stackOnNamePlate(s); }],
+    ])('%s reaches its resize even when the authored bounds are off screen', (_name, hold) => {
+        const { sprite, submitted } = setup();
+        expect(submitted(sprite)).toBe(false);
+        hold(sprite);
+        expect(submitted(sprite)).toBe(true);
+    });
+});
+
 describe('a readout stacked on a name plate', () => {
     /** Screen gap between the name plate's top and the readout's lower edge. */
     function gapPx(depth: number, camera: THREE.PerspectiveCamera): number {

@@ -74,6 +74,10 @@ export function keepReadable(obj: THREE.Object3D, sizeM: number, minPx: number):
     };
 
     obj.userData['screenFloor'] = { base };
+    // three culls before onBeforeRender, on the size the object had then, so a
+    // culled label would never be enlarged into view. Costs one draw call for
+    // each of these that is off screen.
+    obj.frustumCulled = false;
     obj.onBeforeRender = (renderer, _scene, camera) => {
         if (camera.userData[MAIN_VIEW] !== true) {
             held.copy(obj.scale);
@@ -119,6 +123,7 @@ export function stackOnNamePlate(readout: THREE.Sprite): void {
         readout.updateMatrixWorld();
     };
 
+    readout.frustumCulled = false; // as in keepReadable
     readout.onBeforeRender = (renderer, _scene, camera) => {
         const pxPerM = (camera.projectionMatrix.elements[5]! * renderer.getSize(_size).y)
             / (-2 * _world.setFromMatrixPosition(readout.matrixWorld)
